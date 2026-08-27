@@ -1,0 +1,35 @@
+# Secrets — the .env in this repo holds real Wazuh and Discord credentials.
+# `git init && git add .` without this line publishes them.
+.env
+.env.local
+.cred
+*.pem
+*.key
+
+# Runtime state. The .bak-* patterns matter: a timestamped backup like
+# neuralwatch.db.bak-20260828-001801 does NOT end in .db, so `agent/*.db`
+# alone would have committed 14MB of real alert history.
+agent/*.db
+agent/*.db-wal
+agent/*.db-shm
+agent/*.db.bak-*
+agent/.poller_checkpoint*
+agent/.scheduler_checkpoint*
+*.bak-*
+
+# Python
+agent/venv/
+venv/
+__pycache__/
+*.py[cod]
+
+# Node / dashboard
+dashboard/node_modules/
+dashboard/dist/
+
+# Ephemeral agent-tooling state
+.claude/scheduled_tasks.lock
+
+# Editors / OS
+.DS_Store
+*.swp

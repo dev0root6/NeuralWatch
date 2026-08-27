@@ -1,0 +1,740 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>NeuralWatch — Documentation</title>
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:wght@400;500;600&display=swap" rel="stylesheet" />
+<style>
+:root{
+  --bg:#07090c; --bg-panel:#0d1116; --bg-raised:#131920; --bg-sunken:#05070a;
+  --line:#1c242e; --line-bright:#2b3644;
+  --text:#dfe6ef; --text-dim:#7f8b9c; --text-faint:#4a5464;
+  --phosphor:#3ddc97; --signal:#e0a33c; --violet:#8b7cf6; --ice:#4aa8c9; --crit:#f04b52; --high:#ef7a35;
+  --mono:"IBM Plex Mono",ui-monospace,Menlo,monospace;
+  --sans:"IBM Plex Sans",system-ui,-apple-system,sans-serif;
+}
+*{box-sizing:border-box}
+body{
+  margin:0;color:var(--text);font-family:var(--sans);font-size:15px;line-height:1.72;
+  -webkit-font-smoothing:antialiased;background-color:var(--bg);
+  background-image:linear-gradient(rgba(61,220,151,.022) 1px,transparent 1px),linear-gradient(90deg,rgba(61,220,151,.022) 1px,transparent 1px);
+  background-size:44px 44px;background-attachment:fixed;
+}
+a{color:var(--ice);text-decoration:none}
+a:hover{text-decoration:underline}
+
+.shell{display:grid;grid-template-columns:250px minmax(0,1fr);max-width:1280px;margin:0 auto;gap:44px;padding:0 24px}
+
+/* Sidebar */
+.side{position:sticky;top:0;align-self:start;height:100vh;overflow-y:auto;padding:34px 0 60px}
+.side-brand{display:flex;align-items:center;gap:10px;margin-bottom:6px}
+.dot{width:9px;height:9px;border-radius:50%;background:var(--phosphor);flex:none}
+.side-brand h1{font-family:var(--mono);font-size:14px;font-weight:600;letter-spacing:.18em;margin:0}
+.side-sub{font-family:var(--mono);font-size:10px;color:var(--text-faint);letter-spacing:.08em;margin-bottom:26px}
+.side nav a{display:block;font-size:13px;color:var(--text-dim);padding:5px 0 5px 13px;border-left:1px solid var(--line)}
+.side nav a:hover{color:var(--text);border-left-color:var(--line-bright);text-decoration:none}
+.side nav .grp{font-family:var(--mono);font-size:9.5px;letter-spacing:.14em;text-transform:uppercase;color:var(--text-faint);margin:20px 0 7px;padding-left:13px}
+.side nav a.sub{padding-left:26px;font-size:12.5px}
+.back{display:inline-block;margin-top:26px;margin-left:13px;font-family:var(--mono);font-size:10px;letter-spacing:.06em;text-transform:uppercase;color:var(--text-faint);border:1px solid var(--line);border-radius:2px;padding:5px 10px}
+.back:hover{color:var(--text);border-color:var(--line-bright);text-decoration:none}
+
+/* Content */
+main{padding:44px 0 140px;min-width:0}
+.lede{font-size:17px;line-height:1.7;color:var(--text-dim);border-left:2px solid var(--line-bright);padding-left:18px;margin:0 0 40px}
+h2{font-family:var(--mono);font-size:12px;font-weight:600;letter-spacing:.16em;text-transform:uppercase;color:var(--signal);
+   margin:56px 0 16px;padding-bottom:9px;border-bottom:1px solid var(--line)}
+h2:first-of-type{margin-top:8px}
+h3{font-size:17px;font-weight:600;margin:34px 0 10px;letter-spacing:-.01em}
+h4{font-family:var(--mono);font-size:12.5px;font-weight:600;margin:24px 0 8px;color:var(--text)}
+p{margin:0 0 15px}
+ul,ol{margin:0 0 15px;padding-left:22px}
+li{margin-bottom:7px}
+code{font-family:var(--mono);font-size:12.5px;background:var(--bg-raised);border:1px solid var(--line);border-radius:2px;padding:1px 5px;color:var(--ice)}
+pre{font-family:var(--mono);font-size:12.5px;line-height:1.68;background:var(--bg-sunken);border:1px solid var(--line);
+    border-left:2px solid var(--line-bright);border-radius:3px;padding:15px 17px;overflow-x:auto;margin:0 0 18px}
+pre code{background:none;border:none;padding:0;color:var(--text-dim);font-size:12.5px}
+pre .c{color:var(--text-faint)}
+pre .k{color:var(--phosphor)}
+pre .s{color:var(--signal)}
+
+.tablewrap{overflow-x:auto;margin:0 0 20px;border:1px solid var(--line);border-radius:3px}
+table{border-collapse:collapse;width:100%;font-size:13.5px;min-width:520px}
+th{font-family:var(--mono);font-size:9.5px;letter-spacing:.11em;text-transform:uppercase;color:var(--text-faint);
+   text-align:left;padding:10px 14px;background:var(--bg-sunken);border-bottom:1px solid var(--line);white-space:nowrap}
+td{padding:10px 14px;border-bottom:1px solid var(--line);vertical-align:top;color:var(--text-dim)}
+tr:last-child td{border-bottom:none}
+td:first-child{color:var(--text)}
+td code{font-size:12px;white-space:nowrap}
+
+.note,.warn,.tip{border-radius:3px;padding:14px 17px;margin:0 0 20px;font-size:14px;line-height:1.68}
+.note{border:1px solid var(--line);border-left:3px solid var(--ice);background:rgba(74,168,201,.05)}
+.warn{border:1px solid rgba(240,75,82,.4);border-left:3px solid var(--crit);background:rgba(240,75,82,.06)}
+.tip{border:1px solid rgba(61,220,151,.35);border-left:3px solid var(--phosphor);background:rgba(61,220,151,.045)}
+.note b,.warn b,.tip b{display:block;font-family:var(--mono);font-size:10px;letter-spacing:.12em;text-transform:uppercase;margin-bottom:7px}
+.warn b{color:var(--crit)} .note b{color:var(--ice)} .tip b{color:var(--phosphor)}
+
+.pillrow{display:flex;flex-wrap:wrap;gap:7px;margin:0 0 22px}
+.pill{font-family:var(--mono);font-size:10px;letter-spacing:.06em;text-transform:uppercase;color:var(--text-dim);
+      border:1px solid var(--line);border-radius:2px;padding:4px 9px}
+
+/* Flow diagram */
+.flow{border:1px solid var(--line);border-radius:3px;background:var(--bg-panel);padding:22px 20px;margin:0 0 22px;overflow-x:auto}
+.flow-row{display:flex;align-items:stretch;gap:0;min-width:660px}
+.fstep{flex:1;padding:12px 14px;background:var(--bg-raised);border-top:2px solid var(--line-bright);position:relative}
+.fstep+.fstep{margin-left:22px}
+.fstep+.fstep::before{content:"▸";position:absolute;left:-17px;top:50%;transform:translateY(-50%);color:var(--line-bright);font-size:13px}
+.fstep.a{border-top-color:var(--ice)} .fstep.b{border-top-color:var(--sev-low,#4aa8c9)}
+.fstep.c{border-top-color:var(--signal)} .fstep.d{border-top-color:var(--violet)}
+.fstep h5{font-family:var(--mono);font-size:9.5px;letter-spacing:.11em;text-transform:uppercase;color:var(--text-faint);margin:0 0 7px}
+.fstep p{font-size:12.5px;line-height:1.6;margin:0;color:var(--text-dim)}
+.fstep code{font-size:11.5px}
+
+.kv{font-family:var(--mono);font-size:12.5px;color:var(--text-dim)}
+.method{font-family:var(--mono);font-size:10px;letter-spacing:.06em;padding:2px 6px;border-radius:2px;border:1px solid;margin-right:7px}
+.method.get{color:var(--phosphor);border-color:rgba(61,220,151,.4);background:rgba(61,220,151,.07)}
+.method.post{color:var(--signal);border-color:rgba(224,163,60,.4);background:rgba(224,163,60,.07)}
+
+hr{border:none;border-top:1px solid var(--line);margin:40px 0}
+.foot{margin-top:70px;padding-top:18px;border-top:1px solid var(--line);font-family:var(--mono);font-size:10px;
+      letter-spacing:.05em;color:var(--text-faint)}
+
+@media (max-width:900px){
+  .shell{grid-template-columns:1fr;gap:0}
+  .side{position:static;height:auto;padding:28px 0 0;border-bottom:1px solid var(--line)}
+  .side nav{display:flex;flex-wrap:wrap;gap:4px 14px}
+  .side nav a,.side nav a.sub{border-left:none;padding:3px 0}
+  .side nav .grp{width:100%;margin:12px 0 2px;padding-left:0}
+}
+</style>
+</head>
+<body>
+<div class="shell">
+
+<aside class="side">
+  <div class="side-brand"><span class="dot"></span><h1>NEURALWATCH</h1></div>
+  <div class="side-sub">DOCUMENTATION</div>
+  <nav>
+    <div class="grp">Start</div>
+    <a href="#what">What it is</a>
+    <a href="#architecture">Architecture</a>
+    <a href="#install">Installation</a>
+    <a href="#first-run">First run</a>
+
+    <div class="grp">Concepts</div>
+    <a href="#pipeline">The decision pipeline</a>
+    <a href="#enrichment">Context enrichment</a>
+    <a href="#gate">The decision gate</a>
+    <a href="#autonomy">Autonomy &amp; arming</a>
+    <a href="#rails">Safety rails</a>
+    <a href="#suppression">Suppression &amp; second pass</a>
+
+    <div class="grp">Reference</div>
+    <a href="#config">Configuration</a>
+    <a href="#api">HTTP API</a>
+    <a href="#schema">Database schema</a>
+    <a href="#dashboard">Dashboard guide</a>
+
+    <div class="grp">Operations</div>
+    <a href="#testing">Testing without an attack</a>
+    <a href="#discord">Discord integration</a>
+    <a href="#feedback">Retraining feedback loop</a>
+    <a href="#troubleshooting">Troubleshooting</a>
+    <a href="#gotchas">Known gotchas</a>
+    <a href="#security">Security posture</a>
+  </nav>
+  <a class="back" href="/">← Console</a>
+</aside>
+
+<main>
+
+<p class="lede">
+NeuralWatch is an autonomous security agent that sits between Wazuh and a locally-served
+language model. It pulls alerts, gathers the context needed to judge them, asks the model
+what to do, and — when armed — carries out the containment itself. No analyst in the loop,
+but never without a brake.
+</p>
+
+<div class="pillrow">
+  <span class="pill">FastAPI</span><span class="pill">SQLite</span><span class="pill">Ollama</span>
+  <span class="pill">Wazuh Indexer + Manager API</span><span class="pill">React + Vite</span>
+  <span class="pill">Discord</span>
+</div>
+
+<h2 id="what">What it is</h2>
+
+<p>
+Wazuh is very good at telling you that something happened and completely uninterested in
+deciding what to do about it. Rules fire, alerts pile up, and a human reads them. NeuralWatch
+puts a judgment layer in that gap: a fine-tuned 3B model reads each alert with supporting
+context and returns a structured verdict — severity, action, confidence, and a one-sentence
+rationale. A deterministic gate then decides whether that verdict is trustworthy enough to act
+on unattended.
+</p>
+
+<p>The concrete loop it was built for:</p>
+
+<ol>
+  <li>Wazuh rule <code>5763</code> fires — <em>sshd: brute force trying to get access to the system</em>.</li>
+  <li>NeuralWatch enriches it with the rule definition and everything that source IP has done in the last 24 hours.</li>
+  <li>The model returns <code>{"severity":"high","action":"block_ip","confidence":0.9,…}</code>.</li>
+  <li>The gate checks seven preconditions; the rails check the IP isn't yours.</li>
+  <li>The agent issues <code>firewall-drop</code> through the Wazuh Active Response API.</li>
+  <li>The whole chain is written to SQLite and shown on the console.</li>
+</ol>
+
+<div class="note">
+  <b>Design principle</b>
+  The model decides <em>what</em> should happen. Deterministic code decides <em>whether it is
+  allowed to happen</em>. Those two responsibilities never mix — an LLM is not permitted to
+  authorize its own action, only to propose one.
+</div>
+
+<h2 id="architecture">Architecture</h2>
+
+<div class="flow">
+  <div class="flow-row">
+    <div class="fstep a">
+      <h5>Ingest</h5>
+      <p><code>fetchers/poller.py</code> (pull) or <code>fetchers/webhook.py</code> (push), plus
+      <code>scheduler.py</code> sweeping five Wazuh modules. Shared dedup registry.</p>
+    </div>
+    <div class="fstep b">
+      <h5>Enrich + triage</h5>
+      <p><code>pipeline.py</code> normalizes, gathers RAG context, and calls
+      <code>ollama_client.py</code>, which validates the verdict against a strict schema.</p>
+    </div>
+    <div class="fstep c">
+      <h5>Gate</h5>
+      <p><code>decision_gate.py</code> — pure function, no I/O. Returns auto-execute or
+      pending-approval plus a written reason.</p>
+    </div>
+    <div class="fstep d">
+      <h5>Act</h5>
+      <p><code>actions.py</code> — the only module that touches Active Response. Enforces
+      blast-radius rails and writes the ledger.</p>
+    </div>
+  </div>
+</div>
+
+<h4>Module map</h4>
+
+<div class="tablewrap"><table>
+<tr><th>File</th><th>Responsibility</th></tr>
+<tr><td><code>main.py</code></td><td>FastAPI app, lifespan, HTTP API. Runs poller, scheduler, and Discord bot as background tasks in one process.</td></tr>
+<tr><td><code>config.py</code></td><td>Every setting, loaded from <code>.env</code>. Nothing else reads <code>os.environ</code>.</td></tr>
+<tr><td><code>runtime.py</code></td><td>Runtime-mutable control plane — the kill switch. DB-backed so flips survive restarts.</td></tr>
+<tr><td><code>wazuh_client.py</code></td><td>The only module making outbound calls to Wazuh. Auth, alert queries, rule/vuln lookups, Active Response, normalization.</td></tr>
+<tr><td><code>pipeline.py</code></td><td>The core flow shared by every ingest path.</td></tr>
+<tr><td><code>ollama_client.py</code></td><td>Model call plus strict verdict validation. Malformed output is never treated as a verdict.</td></tr>
+<tr><td><code>decision_gate.py</code></td><td>Pure routing logic: may this verdict execute unattended?</td></tr>
+<tr><td><code>actions.py</code></td><td>Single execution path for AI, dashboard, and Discord. Rails, ledger, approval validation.</td></tr>
+<tr><td><code>scheduler.py</code></td><td>Multi-module sweep, agent inventory, dedup registry.</td></tr>
+<tr><td><code>db.py</code></td><td>SQLite schema, migrations, all queries.</td></tr>
+<tr><td><code>discord_bot.py</code></td><td>In-process approval bot with persistent buttons.</td></tr>
+<tr><td><code>discord_notifier.py</code></td><td>One-way webhooks: high/critical, autonomous action, pending approval.</td></tr>
+</table></div>
+
+<h2 id="install">Installation</h2>
+
+<h4>Prerequisites</h4>
+<ul>
+  <li>Python 3.11+ and Node 18+</li>
+  <li>A reachable Wazuh Indexer (9200) and Manager API (55000)</li>
+  <li>Ollama running locally with the triage model loaded</li>
+</ul>
+
+<h4>1 — the model</h4>
+<pre><code><span class="k">cd</span> scripts
+chmod +x setup_model.sh
+./setup_model.sh</code></pre>
+
+<p>
+Clones the fine-tuned model from Hugging Face, converts to GGUF, quantizes (Q4_K_M), and
+registers it with Ollama as <code>neuralwatch-triage</code>.
+</p>
+
+<div class="warn">
+  <b>The shipped modelfile breaks the model</b>
+  It sets <code>repeat_penalty 1.3</code>. Every valid action word — <code>none</code>,
+  <code>monitor</code>, <code>investigate</code>, <code>block_ip</code>,
+  <code>isolate_host</code> — appears in the instruction prompt, so a repeat penalty punishes
+  the model for emitting any of them. The observed result was <code>action:""</code> and
+  <code>confidence:0</code> on the large majority of alerts. NeuralWatch overrides it per
+  request via <code>OLLAMA_REPEAT_PENALTY=1.0</code>, so no rebuild is needed — but fix the
+  Modelfile if you ever recreate the model.
+</div>
+
+<h4>2 — the agent</h4>
+<pre><code><span class="k">cd</span> agent
+python3 -m venv venv <span class="k">&amp;&amp;</span> <span class="k">source</span> venv/bin/activate
+pip install -r requirements.txt
+cp .env.example .env      <span class="c"># then fill in WAZUH_* and DISCORD_*</span>
+uvicorn main:app --host 0.0.0.0 --port 8000 --reload</code></pre>
+
+<p>
+One process runs everything — API, poller, scheduler, and Discord bot. There is no second
+terminal.
+</p>
+
+<h4>3 — the console</h4>
+<pre><code><span class="k">cd</span> dashboard
+npm install
+npm run dev     <span class="c"># http://localhost:5173, proxies /api to :8000</span></code></pre>
+
+<h2 id="first-run">First run</h2>
+
+<p>On startup the agent creates the SQLite schema, applies migrations, and begins polling from
+a checkpoint file. On a genuinely first run the checkpoint starts at <em>now</em> — it will not
+replay your entire alert history.</p>
+
+<div class="tip">
+  <b>Verify it is alive</b>
+  <pre style="margin:8px 0 0"><code>curl localhost:8000/api/health
+<span class="c"># {"status":"ok","wazuh_connected":true,"control":{...}}</span></code></pre>
+</div>
+
+<p>
+Expect the first triaged alert to take <strong>40–70 seconds</strong> on CPU-only hardware
+with a 3B model, and roughly double that for high/critical verdicts because the second-pass
+consistency check runs a second inference. Calls are serialized by a lock in
+<code>ollama_client.py</code> — concurrent requests on a CPU box were timing each other out.
+</p>
+
+<h2 id="pipeline">The decision pipeline</h2>
+
+<p>Every alert, from every ingest path, walks the same road. It can terminate at any stage,
+and where it terminated is recorded.</p>
+
+<div class="tablewrap"><table>
+<tr><th>Stage</th><th>What happens</th><th>Terminal states</th></tr>
+<tr><td>Normalize</td><td>Raw Wazuh document → compact shape the model was trained on, plus <code>src_ip</code>.</td><td>—</td></tr>
+<tr><td>Exclusion filter</td><td><code>EXCLUDED_RULE_GROUPS</code> (default <code>sca</code>) dropped before the DB insert.</td><td>dropped, never persisted</td></tr>
+<tr><td>Persist</td><td>Row written with agent, rule, level, source IP.</td><td>—</td></tr>
+<tr><td>Suppression</td><td>Repeat-benign (rule, agent) pairs skip the model entirely.</td><td><code>suppressed</code></td></tr>
+<tr><td>Enrichment</td><td>Rule definition, source-IP history, host vulnerabilities.</td><td>—</td></tr>
+<tr><td>Triage</td><td>Model call, strict schema validation, retries.</td><td><code>triage_failed</code></td></tr>
+<tr><td>Second pass</td><td>High/critical verdicts re-queried at higher temperature.</td><td>flagged unstable</td></tr>
+<tr><td>Gate</td><td>Seven preconditions for unattended destructive action.</td><td><code>pending_approval</code></td></tr>
+<tr><td>Execute</td><td>Rails, then Active Response.</td><td><code>auto_execute</code>, or back to approval on a rail refusal</td></tr>
+</table></div>
+
+<p>The console's <strong>Decision pipeline</strong> panel is a direct rendering of this table —
+the drop-off at each stage is the point of it.</p>
+
+<h2 id="enrichment">Context enrichment</h2>
+
+<p>The model sees more than the raw alert. Three blocks are prepended to the prompt, all
+best-effort — a failed lookup means less context, never a blocked triage.</p>
+
+<h4>Wazuh rule definition</h4>
+<p>Fetched from <code>GET /rules</code>, cached for <code>RULE_CACHE_TTL_SECONDS</code>
+with negative caching. Tells the model the rule's level, groups, MITRE mapping, and whether
+it is a frequency rule.</p>
+
+<h4>Source IP history</h4>
+<p>The block that makes autonomous containment defensible. For the alert's <code>src_ip</code>
+it reports, over <code>SRCIP_HISTORY_WINDOW_SECONDS</code>:</p>
+<pre><code>--- Source IP History ---
+Source IP: 203.0.113.77
+Alerts from this IP in the last 24h: 47
+Distinct rules triggered: 3
+Distinct hosts targeted: 2
+Highest Wazuh rule level seen from this IP: 10
+NOTE: this IP is already blocked (blocked 1x before).
+Recent alerts from this IP:
+  - sshd: brute force trying to get access to the system.</code></pre>
+<p>One failed login is noise. The same address failing against three hosts forty-seven times in
+an hour is a campaign. That distinction is exactly what should decide <code>block_ip</code>
+versus <code>monitor</code>, and the model cannot make it without the count.</p>
+
+<h4>Host vulnerabilities</h4>
+<p>Known CVEs for the targeted agent, fetched only when the alert's own <code>rule.level</code>
+clears <code>VULN_LOOKUP_MIN_SEVERITY</code>.</p>
+
+<h2 id="gate">The decision gate</h2>
+
+<p><code>decision_gate.py</code> is a pure function — no network, no database. Given a verdict
+and a little alert metadata it returns a decision and a human-readable reason, which is stored
+and displayed. Order matters:</p>
+
+<ol>
+  <li><strong>Confidence floor.</strong> Below <code>MIN_ACTION_CONFIDENCE</code>, nothing
+  auto-executes regardless of action or mode. Checked first, so it overrides even the
+  <code>action == "none"</code> path.</li>
+  <li><strong>No-op.</strong> <code>action == "none"</code> auto-executes; there is nothing to run.</li>
+  <li><strong>Destructive actions</strong> go through the seven autonomy preconditions below.</li>
+  <li><strong>Non-destructive actions</strong> (<code>monitor</code>, <code>investigate</code>)
+  auto-execute only in <code>automate</code> mode above <code>CONFIDENCE_THRESHOLD</code>.</li>
+  <li><strong>Unknown mode</strong> fails safe to approval. It never fails open.</li>
+</ol>
+
+<h2 id="autonomy">Autonomy &amp; arming</h2>
+
+<div class="warn">
+  <b>Read before arming</b>
+  With autonomy live, a model decides on its own to drop firewall rules on your hosts. If it
+  ever flags your own management IP, your VPN exit, or your SSH source as an attacker, you lose
+  remote access to the box. The rails below exist for exactly this, and they are the reason the
+  Tailscale CGNAT range is protected out of the box.
+</div>
+
+<p>Three independent switches must all agree before the agent acts alone. All three are
+runtime-mutable and persisted to the database, so a restart cannot silently re-arm something
+you turned off.</p>
+
+<div class="tablewrap"><table>
+<tr><th>Switch</th><th>Default</th><th>Meaning</th></tr>
+<tr><td><code>autonomy_enabled</code></td><td><code>false</code></td><td>Master switch. Off = destructive actions always wait for a human.</td></tr>
+<tr><td><code>mode</code></td><td><code>manual</code></td><td>Must be <code>automate</code>. Doubles as the fast kill switch.</td></tr>
+<tr><td><code>dry_run</code></td><td><code>true</code></td><td>Decide, log, and ledger everything — but never call Wazuh. Applies to human approvals too.</td></tr>
+</table></div>
+
+<h4>The seven preconditions</h4>
+<ol>
+  <li><code>AUTONOMOUS_ACTIONS</code> is on</li>
+  <li>mode is <code>automate</code></li>
+  <li>the action is in <code>AUTONOMOUS_ALLOWED_ACTIONS</code></li>
+  <li>confidence ≥ <code>AUTONOMOUS_MIN_CONFIDENCE</code> (a higher bar than the normal threshold)</li>
+  <li>the alert's own <code>rule.level</code> ≥ <code>AUTONOMOUS_MIN_RULE_LEVEL</code></li>
+  <li>the two-pass re-check agreed with itself</li>
+  <li>there is a target to act on</li>
+</ol>
+<p>Fail any one and the verdict degrades to <code>pending_approval</code> with the failing
+condition written into <code>gate_reason</code>.</p>
+
+<div class="note">
+  <b>Why isolate_host is excluded by default</b>
+  <code>AUTONOMOUS_ALLOWED_ACTIONS</code> ships as <code>block_ip</code> only. Dropping one
+  attacker IP is cheap to get wrong and cheap to undo. Cutting a production host off the
+  network is neither. Add it deliberately, or not at all.
+</div>
+
+<h4>Arming procedure</h4>
+<pre><code><span class="c"># 1. arm, still in dry run</span>
+curl -X POST localhost:8000/api/control -H <span class="s">'Content-Type: application/json'</span> \
+     -d <span class="s">'{"autonomy_enabled": true, "mode": "automate", "dry_run": true}'</span>
+
+<span class="c"># 2. watch the ledger for a day. Every decision it WOULD have made is here.</span>
+curl localhost:8000/api/actions
+
+<span class="c"># 3. go live only once the dry-run decisions look right</span>
+curl -X POST localhost:8000/api/control -H <span class="s">'Content-Type: application/json'</span> \
+     -d <span class="s">'{"dry_run": false}'</span>
+
+<span class="c"># kill switch — immediate, survives restart</span>
+curl -X POST localhost:8000/api/control -H <span class="s">'Content-Type: application/json'</span> \
+     -d <span class="s">'{"autonomy_enabled": false, "mode": "manual"}'</span></code></pre>
+
+<h2 id="rails">Safety rails</h2>
+
+<p>Rails run in <code>actions.py</code> at execution time, <em>after</em> the gate, because they
+depend on live state the gate cannot see. A rail refusal does not drop the alert — it routes it
+to human approval with the reason attached, and records the refusal in the ledger.</p>
+
+<div class="tablewrap"><table>
+<tr><th>Rail</th><th>Default</th><th>Behaviour</th></tr>
+<tr><td>Protected ranges</td><td>loopback, <code>100.64.0.0/10</code>, link-local</td><td>Refuse. Applies to humans too.</td></tr>
+<tr><td>Own agent IPs</td><td>enabled</td><td>Refuse to firewall a machine Wazuh is monitoring.</td></tr>
+<tr><td>Rate limit</td><td>10 / hour</td><td>Circuit breaker. Past the ceiling everything falls back to approval.</td></tr>
+<tr><td>Cooldown</td><td>3600 s</td><td>Skip (not refuse) — the IP is already contained.</td></tr>
+<tr><td>Valid target</td><td>—</td><td>Malformed or missing IP is refused.</td></tr>
+</table></div>
+
+<div class="warn">
+  <b>100.64.0.0/10 is protected for a reason</b>
+  That is the Tailscale CGNAT range. If your Wazuh box and this agent both live on the tailnet,
+  a block inside that range can sever your own access. Add your management and VPN subnets to
+  <code>NEVER_BLOCK_CIDRS</code> before arming.
+</div>
+
+<h4>Releasing a block</h4>
+<p><code>POST /api/unblock/{ip}</code> clears an IP from the ledger, lifting the cooldown and
+removing it from the console. It does <strong>not</strong> push an unblock to Wazuh: stock
+<code>firewall-drop</code> is configured with <code>timeout_allowed</code>, so the rule expires
+on the agent by itself. If you run it without a timeout, remove the rule on the host directly.</p>
+
+<h2 id="suppression">Suppression &amp; the second pass</h2>
+
+<h4>Repeat-benign suppression</h4>
+<p>A <code>(rule_id, agent_id)</code> pair triaged benign (<code>info</code>/<code>low</code>)
+<code>SUPPRESSION_THRESHOLD</code> or more times inside the window stops reaching the model —
+it is recorded as <code>suppressed</code> and costs no inference. The pair is never suppressed
+if it has <em>ever</em> been high/critical or produced a destructive verdict inside the window.
+Only rows that actually reached the model count; a previously suppressed row carries no verdict
+and cannot vouch for anything.</p>
+
+<h4>Two-pass consistency</h4>
+<p>Verdicts at or above <code>SECOND_PASS_MIN_SEVERITY</code> are re-queried at a
+<em>higher</em> temperature. A second call at the same low temperature would simply echo the
+first and tell you nothing about stability. If severity or action differs between passes the
+verdict is flagged, and with <code>DISAGREEMENT_BLOCKS_AUTONOMY</code> on that flag disqualifies
+it from autonomous execution. A model that cannot reproduce its own answer does not get to
+firewall anything unsupervised.</p>
+
+<h2 id="config">Configuration</h2>
+<p>All settings live in <code>agent/.env</code> and are typed in <code>config.py</code>.
+Environment variables override the file.</p>
+
+<h4>Ingest</h4>
+<div class="tablewrap"><table>
+<tr><th>Key</th><th>Default</th><th>Purpose</th></tr>
+<tr><td><code>NEURALWATCH_FETCH_MODE</code></td><td><code>pull</code></td><td><code>pull</code> polls the Indexer; <code>push</code> exposes <code>/webhook</code>.</td></tr>
+<tr><td><code>POLL_INTERVAL_SECONDS</code></td><td><code>30</code></td><td>Poller cadence.</td></tr>
+<tr><td><code>SCAN_INTERVAL_SECONDS</code></td><td><code>60</code></td><td>Multi-module sweep cadence.</td></tr>
+<tr><td><code>WAZUH_AGENT_POLL_SECONDS</code></td><td><code>60</code></td><td>Agent inventory refresh.</td></tr>
+<tr><td><code>AGENT_STALE_THRESHOLD_SECONDS</code></td><td><code>120</code></td><td>Keep-alive age that flags a host stale.</td></tr>
+<tr><td><code>SEEN_IDS_MAX</code></td><td><code>50000</code></td><td>Bound on the in-memory dedup registry.</td></tr>
+<tr><td><code>EXCLUDED_RULE_GROUPS</code></td><td><code>sca</code></td><td>Groups dropped before triage.</td></tr>
+<tr><td><code>WEBHOOK_TOKEN</code></td><td>empty</td><td>Shared secret for <code>X-NeuralWatch-Token</code> on <code>/webhook</code>.</td></tr>
+</table></div>
+
+<h4>Wazuh</h4>
+<div class="tablewrap"><table>
+<tr><th>Key</th><th>Purpose</th></tr>
+<tr><td><code>WAZUH_INDEXER_URL</code></td><td>OpenSearch endpoint, port 9200.</td></tr>
+<tr><td><code>WAZUH_API_URL</code></td><td>Manager API, port 55000.</td></tr>
+<tr><td><code>WAZUH_USER</code> / <code>WAZUH_PASS</code></td><td>Indexer basic auth, typically <code>admin</code>.</td></tr>
+<tr><td><code>WAZUH_API_USER</code> / <code>WAZUH_API_PASS</code></td><td>Manager API account — a <em>separate</em> user store. In the wazuh-docker single-node stack this is <code>wazuh-wui</code>, not <code>admin</code>. Falls back to the Indexer credentials if unset.</td></tr>
+<tr><td><code>WAZUH_VERIFY_SSL</code></td><td><code>false</code> for self-signed homelab certs.</td></tr>
+<tr><td><code>WAZUH_INDEX_ALERTS</code> / <code>WAZUH_INDEX_VULN</code></td><td>Index patterns. Check <code>_cat/indices</code> if yours differ.</td></tr>
+</table></div>
+
+<h4>Model</h4>
+<div class="tablewrap"><table>
+<tr><th>Key</th><th>Default</th><th>Purpose</th></tr>
+<tr><td><code>OLLAMA_URL</code></td><td><code>http://localhost:11434</code></td><td>Ollama endpoint.</td></tr>
+<tr><td><code>OLLAMA_MODEL</code></td><td><code>neuralwatch-triage</code></td><td>Model tag.</td></tr>
+<tr><td><code>OLLAMA_REPEAT_PENALTY</code></td><td><code>1.0</code></td><td>Overrides the modelfile. See the warning in Installation — this one is load-bearing.</td></tr>
+<tr><td><code>OLLAMA_NUM_CTX</code></td><td><code>8192</code></td><td>Overrides the modelfile's 2048, which enrichment context can overflow.</td></tr>
+<tr><td><code>OLLAMA_TIMEOUT_SECONDS</code></td><td><code>240</code></td><td>A CPU-served 3B model takes 40–70 s per call.</td></tr>
+</table></div>
+
+<h4>Autonomy</h4>
+<div class="tablewrap"><table>
+<tr><th>Key</th><th>Default</th><th>Purpose</th></tr>
+<tr><td><code>NEURALWATCH_MODE</code></td><td><code>manual</code></td><td><code>manual</code> | <code>automate</code>.</td></tr>
+<tr><td><code>MIN_ACTION_CONFIDENCE</code></td><td><code>0.6</code></td><td>Hard floor. Below this nothing auto-executes, ever.</td></tr>
+<tr><td><code>CONFIDENCE_THRESHOLD</code></td><td><code>0.9</code></td><td>Floor for non-destructive auto-execution.</td></tr>
+<tr><td><code>DESTRUCTIVE_ACTIONS</code></td><td><code>block_ip,isolate_host</code></td><td>Which actions count as destructive.</td></tr>
+<tr><td><code>AUTONOMOUS_ACTIONS</code></td><td><code>false</code></td><td>Master switch.</td></tr>
+<tr><td><code>AUTONOMOUS_DRY_RUN</code></td><td><code>true</code></td><td>Suppresses real Active Response calls.</td></tr>
+<tr><td><code>AUTONOMOUS_ALLOWED_ACTIONS</code></td><td><code>block_ip</code></td><td>Destructive actions the model may take alone.</td></tr>
+<tr><td><code>AUTONOMOUS_MIN_CONFIDENCE</code></td><td><code>0.85</code></td><td>Confidence bar for unattended action.</td></tr>
+<tr><td><code>AUTONOMOUS_MIN_RULE_LEVEL</code></td><td><code>7</code></td><td>Wazuh rule level the alert itself must carry.</td></tr>
+<tr><td><code>AUTONOMOUS_MAX_ACTIONS_PER_HOUR</code></td><td><code>10</code></td><td>Circuit breaker.</td></tr>
+<tr><td><code>BLOCK_COOLDOWN_SECONDS</code></td><td><code>3600</code></td><td>Per-IP re-block cooldown.</td></tr>
+<tr><td><code>DISAGREEMENT_BLOCKS_AUTONOMY</code></td><td><code>true</code></td><td>An unstable verdict never acts alone.</td></tr>
+<tr><td><code>NEVER_BLOCK_CIDRS</code></td><td>loopback, Tailscale, link-local</td><td>Protected ranges.</td></tr>
+<tr><td><code>NEVER_BLOCK_AGENT_IPS</code></td><td><code>true</code></td><td>Never firewall a registered agent.</td></tr>
+</table></div>
+
+<h4>Enrichment, suppression, storage</h4>
+<div class="tablewrap"><table>
+<tr><th>Key</th><th>Default</th><th>Purpose</th></tr>
+<tr><td><code>RULE_CACHE_TTL_SECONDS</code></td><td><code>3600</code></td><td>Rule-definition cache lifetime.</td></tr>
+<tr><td><code>VULN_LOOKUP_MIN_SEVERITY</code></td><td><code>medium</code></td><td>Rule-level floor for the CVE lookup.</td></tr>
+<tr><td><code>SRCIP_HISTORY_WINDOW_SECONDS</code></td><td><code>86400</code></td><td>Reputation window for the source IP.</td></tr>
+<tr><td><code>SUPPRESSION_WINDOW_SECONDS</code></td><td><code>3600</code></td><td>Repeat-benign window.</td></tr>
+<tr><td><code>SUPPRESSION_THRESHOLD</code></td><td><code>5</code></td><td>Benign hits before suppression engages.</td></tr>
+<tr><td><code>ENABLE_SECOND_PASS</code></td><td><code>true</code></td><td>Consistency re-check.</td></tr>
+<tr><td><code>SECOND_PASS_MIN_SEVERITY</code></td><td><code>high</code></td><td>Severity floor for the re-check.</td></tr>
+<tr><td><code>SECOND_PASS_TEMPERATURE</code></td><td><code>0.8</code></td><td>Deliberately higher than the first pass.</td></tr>
+<tr><td><code>DB_PATH</code></td><td><code>./neuralwatch.db</code></td><td>SQLite file.</td></tr>
+<tr><td><code>DASHBOARD_ORIGINS</code></td><td>localhost:5173</td><td>CORS allowlist. Not a wildcard, on purpose.</td></tr>
+</table></div>
+
+<h2 id="api">HTTP API</h2>
+
+<h4>Read</h4>
+<div class="tablewrap"><table>
+<tr><th>Route</th><th>Returns</th></tr>
+<tr><td><span class="method get">GET</span><code>/api/health</code></td><td>Liveness, Wazuh connectivity, control state.</td></tr>
+<tr><td><span class="method get">GET</span><code>/api/alerts?limit=</code></td><td>Recent events, newest first.</td></tr>
+<tr><td><span class="method get">GET</span><code>/api/pending</code></td><td>Events awaiting a human decision.</td></tr>
+<tr><td><span class="method get">GET</span><code>/api/stats</code></td><td>All 24h counters plus control state and Wazuh link status.</td></tr>
+<tr><td><span class="method get">GET</span><code>/api/actions?limit=</code></td><td>The response ledger — executions, dry runs, and refusals.</td></tr>
+<tr><td><span class="method get">GET</span><code>/api/blocks</code></td><td>Actively contained IPs.</td></tr>
+<tr><td><span class="method get">GET</span><code>/api/wazuh-agents</code></td><td>Cached agent inventory plus its age. Reads only.</td></tr>
+<tr><td><span class="method get">GET</span><code>/api/host-status-events</code></td><td>Unresolved disconnected/stale host events.</td></tr>
+<tr><td><span class="method get">GET</span><code>/api/top-noisy?limit=</code></td><td>Top hosts, rules, and source IPs over 24h.</td></tr>
+<tr><td><span class="method get">GET</span><code>/api/control</code></td><td>Current autonomy state.</td></tr>
+<tr><td><span class="method get">GET</span><code>/api/export-feedback</code></td><td>Human-reviewed events as retraining JSONL.</td></tr>
+</table></div>
+
+<h4>Write</h4>
+<div class="tablewrap"><table>
+<tr><th>Route</th><th>Effect</th></tr>
+<tr><td><span class="method post">POST</span><code>/api/control</code></td><td>Set any of <code>mode</code>, <code>autonomy_enabled</code>, <code>dry_run</code>. Persisted.</td></tr>
+<tr><td><span class="method post">POST</span><code>/api/approve/{id}</code></td><td>Approve and execute for real. Rejects unknown ids, already-decided events, and events that were never pending (<code>409</code>).</td></tr>
+<tr><td><span class="method post">POST</span><code>/api/deny/{id}</code></td><td>Record a denial — a confirmed false positive for retraining.</td></tr>
+<tr><td><span class="method post">POST</span><code>/api/unblock/{ip}</code></td><td>Release an IP from the ledger.</td></tr>
+<tr><td><span class="method post">POST</span><code>/api/test-alert</code></td><td>Run a synthetic alert through the real pipeline.</td></tr>
+<tr><td><span class="method post">POST</span><code>/webhook</code></td><td>Push-mode ingest. Requires <code>X-NeuralWatch-Token</code> when configured.</td></tr>
+</table></div>
+
+<div class="note">
+  <b>Approval responses are honest about refusals</b>
+  <code>/api/approve</code> can return <code>{"executed": false}</code> with a
+  <code>detail</code> explaining which rail refused. A human approval is not a guarantee of
+  execution, and the response says so rather than pretending otherwise.
+</div>
+
+<h2 id="schema">Database schema</h2>
+
+<div class="tablewrap"><table>
+<tr><th>Table</th><th>Holds</th></tr>
+<tr><td><code>events</code></td><td>One row per alert, updated as it moves through triage → gate → outcome. Carries <code>gate_reason</code>, <code>executed_by</code>, <code>action_target</code>, <code>src_ip</code>, <code>rule_level</code>.</td></tr>
+<tr><td><code>actions</code></td><td>Every attempted response by AI or human — <em>including refusals</em>. This is the audit trail that matters most when a model is allowed to act.</td></tr>
+<tr><td><code>ip_blocks</code></td><td>Per-IP ledger: first/last block, count, actor, dry-run flag, active state.</td></tr>
+<tr><td><code>host_status_events</code></td><td>Disconnected and stale-heartbeat events, auto-resolved when a host recovers.</td></tr>
+<tr><td><code>runtime_state</code></td><td>Kill-switch persistence.</td></tr>
+</table></div>
+
+<p>The database runs in WAL mode with a 30-second busy timeout — several asyncio tasks write
+concurrently, and without both the dashboard's read traffic collides with the poller's writes.
+Migrations are idempotent <code>ALTER TABLE</code> statements applied at startup.</p>
+
+<h2 id="dashboard">Dashboard guide</h2>
+
+<div class="tablewrap"><table>
+<tr><th>Panel</th><th>What it tells you</th></tr>
+<tr><td>Arming bar</td><td>Whether the agent can act alone, stated in words. Hazard striping appears only when actions are genuinely live.</td></tr>
+<tr><td>Signal ribbon</td><td>Last 60 alerts, oldest at left; bar height is severity, suppressed rows are dimmed.</td></tr>
+<tr><td>Decision pipeline</td><td>Where alerts died. The drop-offs under each stage are the useful part.</td></tr>
+<tr><td>Response ledger</td><td>Every action and refusal, with the actor and the exact reason.</td></tr>
+<tr><td>Contained source IPs</td><td>Active blocks, with a release control.</td></tr>
+<tr><td>Awaiting your decision</td><td>The approval queue. Each card shows the model's reasoning, the gate's reason for queueing it, and the context the model saw.</td></tr>
+<tr><td>Noise profile</td><td>Top source IPs, hosts, and rules — what to tune next.</td></tr>
+<tr><td>Triage feed</td><td>Chronological verdicts with actor badges.</td></tr>
+</table></div>
+
+<h2 id="testing">Testing without waiting for an attack</h2>
+
+<p><code>/api/test-alert</code> runs a synthetic alert through the <em>real</em> pipeline —
+exclusion filter, suppression, enrichment, the model, the gate, and the executor with its rails.
+Discord notifications are suppressed for test-sourced alerts, so probing the gate does not page
+anyone.</p>
+
+<pre><code>curl -X POST localhost:8000/api/test-alert \
+  -H <span class="s">'Content-Type: application/json'</span> -d <span class="s">'{
+    "rule_id": "5763",
+    "rule_level": 10,
+    "description": "sshd: brute force trying to get access to the system.",
+    "groups": ["syslog","sshd","authentication_failures"],
+    "agent_id": "001",
+    "src_ip": "198.51.100.23"
+  }'</span></code></pre>
+
+<p>Useful probes:</p>
+<ul>
+  <li>Fire the same <code>rule_id</code> + <code>agent_id</code> six times to trigger suppression.</li>
+  <li>Aim <code>src_ip</code> at a <code>100.x</code> address — the Tailscale rail refuses it, by design.</li>
+  <li>Drop <code>rule_level</code> to 3 with a confident verdict to watch the rule-level precondition fire.</li>
+  <li>Omit <code>src_ip</code> entirely to see the "nothing to block" path.</li>
+</ul>
+
+<div class="tip">
+  <b>Expected latency</b>
+  A single test alert takes 40–70 s, and roughly double for high/critical because the second
+  pass runs another inference. This is model-on-CPU cost, not a hang.
+</div>
+
+<h2 id="discord">Discord integration</h2>
+
+<p>Three independent channels, each of which no-ops silently when its URL or token is unset:</p>
+
+<div class="tablewrap"><table>
+<tr><th>Channel</th><th>Trigger</th><th>Config</th></tr>
+<tr><td>Approval buttons</td><td>A verdict needs a human</td><td><code>DISCORD_BOT_TOKEN</code> + <code>DISCORD_CHANNEL_ID</code></td></tr>
+<tr><td>High/critical notice</td><td>Any high or critical verdict</td><td><code>DISCORD_ALERT_WEBHOOK_URL</code></td></tr>
+<tr><td>Autonomous action notice</td><td>The agent acted alone</td><td>Alert webhook, falling back to <code>DISCORD_WEBHOOK_URL</code></td></tr>
+<tr><td>Pending approval nudge</td><td>A destructive verdict is queued</td><td><code>DISCORD_WEBHOOK_URL</code></td></tr>
+</table></div>
+
+<p>The bot runs inside the API process. Buttons are persistent — the event id is encoded in the
+<code>custom_id</code> via <code>discord.ui.DynamicItem</code> — so a restart does not leave
+dead buttons on old messages. Clicking Approve runs the same
+<code>actions.approve_event()</code> the dashboard calls, and reports refusals rather than
+claiming success.</p>
+
+<h2 id="feedback">Retraining feedback loop</h2>
+
+<p><code>GET /api/export-feedback</code> emits every human-reviewed event as JSONL in the same
+instruction/input/output shape the original fine-tune used, plus a <code>human_decision</code>
+field. The <code>input</code> is the enrichment context <em>plus</em> the compact alert — what
+the model actually saw, not just the bare alert — so retraining reflects real usage.</p>
+
+<p>Denied verdicts are confirmed false positives. Filter on
+<code>human_decision == "denied"</code> to build negative examples for the next round.</p>
+
+<h2 id="troubleshooting">Troubleshooting</h2>
+
+<div class="tablewrap"><table>
+<tr><th>Symptom</th><th>Cause and fix</th></tr>
+<tr><td>Every verdict is <code>action:""</code>, <code>confidence:0</code></td><td>The modelfile's <code>repeat_penalty</code>. Confirm <code>OLLAMA_REPEAT_PENALTY=1.0</code> is set.</td></tr>
+<tr><td><code>triage_failed</code> with a timeout</td><td>Raise <code>OLLAMA_TIMEOUT_SECONDS</code>. Retries are automatic for transient failures.</td></tr>
+<tr><td>The model never chooses <code>block_ip</code></td><td>Check the alert carries a <code>src_ip</code> — without one the model has nothing to block, and the gate would refuse anyway.</td></tr>
+<tr><td>Same alert triaged repeatedly</td><td>Timestamp filters must be epoch <em>milliseconds</em>. Use <code>wazuh_client._gt()</code> for any new query.</td></tr>
+<tr><td><code>wazuh_connected: false</code></td><td>Indexer and Manager use separate credential stores. Verify <code>WAZUH_API_USER</code> is the Manager account, typically <code>wazuh-wui</code>.</td></tr>
+<tr><td>Approval returns <code>409</code></td><td>The event does not exist, was already decided, or was never pending. Intentional.</td></tr>
+<tr><td>Approved but <code>executed:false</code></td><td>A rail refused it. The <code>detail</code> names which one.</td></tr>
+<tr><td>Autonomy re-enabled after restart</td><td>It cannot. State lives in <code>runtime_state</code>; if that table was cleared, it falls back to the <code>.env</code> defaults, which are off.</td></tr>
+<tr><td><code>database is locked</code></td><td>Confirm WAL applied — <code>PRAGMA journal_mode;</code> should report <code>wal</code>.</td></tr>
+</table></div>
+
+<h2 id="gotchas">Known gotchas</h2>
+
+<ul>
+  <li><strong>Epoch units.</strong> OpenSearch reads a bare number in a date range as
+  <em>milliseconds</em>. Sending seconds resolves to a 1970 date, which matches every document
+  in the index. <code>wazuh_client._gt()</code> exists so this cannot be got wrong twice.</li>
+  <li><strong>Timestamp formats.</strong> Wazuh emits both <code>Z</code> and <code>+0000</code>
+  offsets. Parsers use <code>fromisoformat</code>, and an unparseable timestamp returns
+  <code>0.0</code> rather than "now" — a bad parse must never advance a checkpoint past
+  unprocessed alerts.</li>
+  <li><strong>Manager keep-alive.</strong> Wazuh reports its own manager's
+  <code>lastKeepAlive</code> as a year-9999 sentinel. The console renders future timestamps as
+  <code>n/a</code>.</li>
+  <li><strong><code>isolate_host</code> has no command.</strong> There is no stock Active
+  Response equivalent on a default Wazuh install, so it always refuses until you configure one.
+  Deliberate, not a bug.</li>
+  <li><strong>Empty action is a failure, not a verdict.</strong> It is treated as an invalid
+  parse and retried, never rewritten to <code>none</code>.</li>
+</ul>
+
+<h2 id="security">Security posture</h2>
+
+<div class="warn">
+  <b>There is no authentication on the API</b>
+  <code>DASHBOARD_ORIGINS</code> is an explicit CORS allowlist rather than a wildcard, which
+  closes the cross-origin path — a random page in your browser can no longer make your agent
+  firewall a host. But anything that can reach port 8000 directly can still approve an action.
+  Keep it bound to localhost or a private tailnet, and set <code>WEBHOOK_TOKEN</code> if you run
+  push mode.
+</div>
+
+<ul>
+  <li><strong>Credentials.</strong> <code>.env</code> holds live Wazuh and Discord secrets and is
+  gitignored. Verify <code>.gitignore</code> before the first <code>git add .</code>.</li>
+  <li><strong>The webhook is an injection surface.</strong> It feeds triage, and triage can act.
+  An unauthenticated <code>/webhook</code> lets anyone who can reach it fabricate a brute-force
+  alert and choose which IP the agent blocks. Comparison uses
+  <code>hmac.compare_digest</code>.</li>
+  <li><strong>Prompt content is attacker-influenced.</strong> Alert fields including
+  <code>full_log</code> reach the model. <code>full_log</code> is truncated to 400 characters
+  and the verdict is schema-validated, so a malformed or injected response cannot become an
+  action — but the ceiling on trust here is the gate and the rails, not the model.</li>
+  <li><strong>Least privilege.</strong> The Manager API account needs Active Response and read
+  access, nothing more.</li>
+</ul>
+
+<div class="foot">
+  NEURALWATCH · WAZUH ⇄ OLLAMA AUTONOMOUS TRIAGE · <a href="/">back to console</a>
+</div>
+
+</main>
+</div>
+</body>
+</html>
