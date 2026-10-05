@@ -16,6 +16,13 @@ class Settings(BaseSettings):
     # Fetch mode
     neuralwatch_fetch_mode: str = "pull"          # pull | push
     poll_interval_seconds: int = 30
+    # Real-time guard: if the saved checkpoint is older than this, the poller
+    # fast-forwards to (now - this) on startup instead of replaying the whole
+    # gap oldest-first. Without it, a long downtime means the model grinds
+    # through weeks of history before it ever reaches a live attack — the feed
+    # is no longer real-time. Set to 0 to disable and always replay from the
+    # saved checkpoint. Default: 10 minutes of catch-up.
+    poller_max_backlog_seconds: int = 600
 
     # Shared secret required in the X-NeuralWatch-Token header on POST /webhook.
     # Empty = no auth (only safe if the port is unreachable from anywhere you

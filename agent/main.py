@@ -12,9 +12,9 @@ import logging
 from contextlib import asynccontextmanager
 from datetime import datetime, timezone
 
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import Response
+from fastapi.responses import JSONResponse, Response
 from pydantic import BaseModel
 
 import actions
@@ -89,6 +89,20 @@ app.add_middleware(
     allow_methods=["GET", "POST"],
     allow_headers=["*"],
 )
+
+
+@app.middleware("http")
+async def reject_cross_origin_posts(request: Request, call_next):
+    """CORS only stops a foreign page READING responses — a bodyless POST like
+    /api/approve/42 is a "simple request" the browser sends anyway. Browsers
+    always attach Origin to a POST, so refuse any that isn't the dashboard.
+    No Origin (curl, the Wazuh integration) passes through."""
+    origin = request.headers.get("origin")
+    if (request.method == "POST" and origin is not None
+            and origin not in settings.dashboard_origins_list):
+        logger.warning("Rejected cross-origin POST %s from Origin %s", request.url.path, origin)
+        return JSONResponse(status_code=403, content={"detail": f"origin {origin} not allowed"})
+    return await call_next(request)
 
 
 # --- Dashboard API ---

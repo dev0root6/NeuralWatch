@@ -25,9 +25,27 @@ _checkpoint_file = ".poller_checkpoint"
 def _load_checkpoint() -> float:
     try:
         with open(_checkpoint_file) as f:
-            return float(f.read().strip())
+            saved = float(f.read().strip())
     except (FileNotFoundError, ValueError):
         return time.time()  # first run: start from now, don't replay history
+
+    # Real-time guard: a checkpoint from well before this restart would make
+    # the poller replay the whole gap oldest-first, burying today's alerts
+    # behind weeks of history at ~one model call every few tens of seconds.
+    # Fast-forward so we start near the live edge instead. POLLER_MAX_BACKLOG_
+    # SECONDS=0 disables this and keeps the old full-replay behaviour.
+    max_backlog = settings.poller_max_backlog_seconds
+    if max_backlog > 0:
+        floor = time.time() - max_backlog
+        if saved < floor:
+            logger.warning(
+                "Checkpoint %.0f is older than POLLER_MAX_BACKLOG_SECONDS (%ds) — "
+                "fast-forwarding to %.0f to stay real-time; alerts in the skipped "
+                "gap will not be triaged",
+                saved, max_backlog, floor,
+            )
+            return floor
+    return saved
 
 
 def _save_checkpoint(ts: float):
@@ -44,6 +62,15 @@ async def poll_loop():
             alerts = await wazuh_client.fetch_new_alerts(since_epoch=checkpoint)
             if alerts:
                 logger.info(f"Fetched {len(alerts)} new alerts")
+            # fetch_new_alerts returns newest-first (size-capped). When the cap
+            # is hit, more alerts exist in this window than one batch holds;
+            # since we advance the checkpoint to the newest timestamp below,
+            # the older remainder is skipped to keep up with the live feed.
+            if len(alerts) >= 200:
+                logger.warning(
+                    "Alert batch hit the 200 cap — older alerts in this window "
+                    "are being skipped to stay current with the live feed"
+                )
             for alert in alerts:
                 # Inject source_module for the pipeline (generic poller = generic module)
                 alert.setdefault("_source_module", "generic")

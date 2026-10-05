@@ -69,6 +69,14 @@ def agent_ips() -> set[str]:
     return {a["ip"] for a in _agent_cache["agents"] if a.get("ip")}
 
 
+def agent_inventory_age() -> float | None:
+    """Seconds since the inventory was last refreshed, or None if it never
+    has been. A failed fetch doesn't touch fetched_at, so this keeps growing
+    while Wazuh is unreachable."""
+    fetched_at = _agent_cache["fetched_at"]
+    return time.time() - fetched_at if fetched_at else None
+
+
 def agent_snapshot() -> list[dict]:
     """Last fetched agent inventory. Empty list if we've never fetched."""
     return list(_agent_cache["agents"])
@@ -353,7 +361,11 @@ async def fetch_new_alerts(since_epoch: float, min_level: int = 0) -> list[dict]
                 ]
             }
         },
-        "sort": [{"@timestamp": "asc"}],
+        # Newest-first: a live attack must be triaged before stale backlog,
+        # not after it. The poller advances its checkpoint to the newest
+        # timestamp it sees, so descending order means the freshest alert is
+        # handled first on every tick.
+        "sort": [{"@timestamp": "desc"}],
         "size": 200,
     }
     hits = await _search(settings.wazuh_index_alerts, query)
@@ -577,9 +589,9 @@ async def trigger_active_response(
     agent_id: str, command: str, arguments: list[str] | None = None, alert: dict | None = None
 ) -> None:
     """Calls Wazuh's Active Response API (PUT /active-response) to run a
-    command on an agent. Only called from main.py's /api/approve — i.e.
-    strictly after a human approves, never automatically; that gate lives in
-    decision_gate.py and is not bypassed here.
+    command on an agent. Only called from actions.execute_action(), which
+    runs it for human approvals and gated autonomous verdicts alike (see
+    decision_gate.py and the rails in actions.py).
 
     Verified against the live Manager API's actual source
     (api/models/active_response_model.py + active_response_controller.py):
