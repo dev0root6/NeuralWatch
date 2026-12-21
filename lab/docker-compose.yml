@@ -1,0 +1,150 @@
+# NeuralWatch lab: the full NeuralWatch stack wired to a Wazuh-compatible
+# mini SIEM, all in Docker. Same commands on Linux, macOS and Windows:
+#
+#   cd lab
+#   docker compose up -d --build
+#
+# Then open:
+#   MiniSIEM console     http://localhost:5601   (launch attacks, watch containment)
+#   NeuralWatch          http://localhost:8080   (triage, approve / deny)
+#
+# Every setting has a default here; override any of them in lab/.env
+# (copy .env.example). See lab/README.md.
+
+name: neuralwatch-lab
+
+services:
+  mini-siem:
+    build: ./mini-siem
+    image: neuralwatch-lab/mini-siem:local
+    restart: unless-stopped
+    environment:
+      SIEM_NAME: ${SIEM_NAME:-}
+      SIEM_INDEXER_USER: ${WAZUH_USER:-admin}
+      SIEM_INDEXER_PASS: ${WAZUH_PASS:-admin}
+      SIEM_API_USER: ${WAZUH_API_USER:-wazuh-wui}
+      SIEM_API_PASS: ${WAZUH_API_PASS:-wazuh-wui}
+      SIEM_AUTO_ATTACK: ${SIEM_AUTO_ATTACK:-}
+      SIEM_ATTACK_INTERVAL_SECONDS: ${SIEM_ATTACK_INTERVAL_SECONDS:-}
+      SIEM_NOISE_PER_MINUTE: ${SIEM_NOISE_PER_MINUTE:-}
+      SIEM_PERSISTENCE_ROUNDS: ${SIEM_PERSISTENCE_ROUNDS:-}
+      SIEM_BLOCK_TIMEOUT_SECONDS: ${SIEM_BLOCK_TIMEOUT_SECONDS:-}
+      SIEM_NEURALWATCH_DASHBOARD_URL: http://localhost:${DASHBOARD_PORT:-8080}
+    volumes:
+      # Edit agents, attacker IPs and scenario mix here, then:
+      #   docker compose restart mini-siem
+      - ./mini-siem/config.yaml:/config/config.yaml:ro
+    ports:
+      - "${LAB_BIND_ADDR:-127.0.0.1}:${SIEM_UI_PORT:-5601}:5601"
+      - "${LAB_BIND_ADDR:-127.0.0.1}:${SIEM_INDEXER_PORT:-9200}:9200"
+      - "${LAB_BIND_ADDR:-127.0.0.1}:${SIEM_API_PORT:-55000}:55000"
+
+  # Stand-in triage model (Ollama-compatible). Used unless OLLAMA_URL points
+  # elsewhere. Tiny and CPU-free; its verdicts are tagged [mock-llm].
+  mock-llm:
+    build: ./mini-siem
+    image: neuralwatch-lab/mini-siem:local
+    restart: unless-stopped
+    command: ["python", "-m", "app.mock_llm"]
+    environment:
+      MOCK_LLM_DELAY_SECONDS: ${MOCK_LLM_DELAY_SECONDS:-1.5}
+      HEALTH_PORT: "11434"
+      HEALTH_PATH: /api/tags
+
+  # Optional: a real Ollama in Docker. Enable with COMPOSE_PROFILES=ollama
+  # and OLLAMA_URL=http://ollama:11434 in lab/.env.
+  ollama:
+    image: ${OLLAMA_IMAGE:-ollama/ollama:latest}
+    profiles: ["ollama"]
+    restart: unless-stopped
+    volumes:
+      - ollama-models:/root/.ollama
+    healthcheck:
+      test: ["CMD", "ollama", "list"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+
+  ollama-pull:
+    image: ${OLLAMA_IMAGE:-ollama/ollama:latest}
+    profiles: ["ollama"]
+    depends_on:
+      ollama:
+        condition: service_healthy
+    environment:
+      OLLAMA_HOST: ollama:11434
+    entrypoint: ["/bin/sh", "-c", "ollama list | grep -q \"^${OLLAMA_MODEL:-qwen2.5:3b}\" || ollama pull ${OLLAMA_MODEL:-qwen2.5:3b}"]
+    restart: "no"
+
+  agent:
+    build: ../agent
+    image: neuralwatch-lab/agent:local
+    restart: unless-stopped
+    depends_on:
+      mini-siem:
+        condition: service_healthy
+    extra_hosts:
+      # Lets OLLAMA_URL=http://host.docker.internal:11434 reach an Ollama on
+      # the host machine (built in on Docker Desktop, needed on Linux).
+      - "host.docker.internal:host-gateway"
+    environment:
+      # ── where Wazuh is: the mini SIEM ───────────────────────────────────
+      WAZUH_INDEXER_URL: ${WAZUH_INDEXER_URL:-http://mini-siem:9200}
+      WAZUH_API_URL: ${WAZUH_API_URL:-http://mini-siem:55000}
+      WAZUH_USER: ${WAZUH_USER:-admin}
+      WAZUH_PASS: ${WAZUH_PASS:-admin}
+      WAZUH_API_USER: ${WAZUH_API_USER:-wazuh-wui}
+      WAZUH_API_PASS: ${WAZUH_API_PASS:-wazuh-wui}
+      WAZUH_VERIFY_SSL: ${WAZUH_VERIFY_SSL:-false}
+      # ── model ───────────────────────────────────────────────────────────
+      OLLAMA_URL: ${OLLAMA_URL:-http://mock-llm:11434}
+      OLLAMA_MODEL: ${OLLAMA_MODEL:-neuralwatch-triage}
+      OLLAMA_TIMEOUT_SECONDS: ${OLLAMA_TIMEOUT_SECONDS:-240}
+      # ── cadence: faster than production so a demo feels live ───────────
+      NEURALWATCH_FETCH_MODE: pull
+      POLL_INTERVAL_SECONDS: ${POLL_INTERVAL_SECONDS:-5}
+      SCAN_INTERVAL_SECONDS: ${SCAN_INTERVAL_SECONDS:-15}
+      WAZUH_AGENT_POLL_SECONDS: ${WAZUH_AGENT_POLL_SECONDS:-15}
+      AGENT_STALE_THRESHOLD_SECONDS: ${AGENT_STALE_THRESHOLD_SECONDS:-60}
+      POLLER_MAX_BACKLOG_SECONDS: ${POLLER_MAX_BACKLOG_SECONDS:-120}
+      # ── autonomy (boot defaults; the dashboard can flip them at runtime) ─
+      NEURALWATCH_MODE: ${NEURALWATCH_MODE:-manual}
+      AUTONOMOUS_ACTIONS: ${AUTONOMOUS_ACTIONS:-false}
+      # Dry run withholds the Active Response call even for human approvals.
+      # Off by default here: the SIEM is simulated, so a "real" block only
+      # touches the simulator. Set true to watch decisions without acting.
+      AUTONOMOUS_DRY_RUN: ${AUTONOMOUS_DRY_RUN:-false}
+      AUTONOMOUS_MIN_CONFIDENCE: ${AUTONOMOUS_MIN_CONFIDENCE:-0.85}
+      AUTONOMOUS_MIN_RULE_LEVEL: ${AUTONOMOUS_MIN_RULE_LEVEL:-7}
+      AUTONOMOUS_MAX_ACTIONS_PER_HOUR: ${AUTONOMOUS_MAX_ACTIONS_PER_HOUR:-10}
+      BLOCK_COOLDOWN_SECONDS: ${BLOCK_COOLDOWN_SECONDS:-600}
+      CONFIDENCE_THRESHOLD: ${CONFIDENCE_THRESHOLD:-0.9}
+      MIN_ACTION_CONFIDENCE: ${MIN_ACTION_CONFIDENCE:-0.6}
+      ENABLE_SECOND_PASS: ${ENABLE_SECOND_PASS:-true}
+      SUPPRESSION_THRESHOLD: ${SUPPRESSION_THRESHOLD:-5}
+      # ── the browser's origin, for the agent's cross-site POST guard ─────
+      DASHBOARD_ORIGINS: http://localhost:${DASHBOARD_PORT:-8080},http://127.0.0.1:${DASHBOARD_PORT:-8080}${EXTRA_DASHBOARD_ORIGINS:+,}${EXTRA_DASHBOARD_ORIGINS:-}
+      # ── Discord (optional; empty = off) ─────────────────────────────────
+      DISCORD_BOT_TOKEN: ${DISCORD_BOT_TOKEN:-}
+      DISCORD_CHANNEL_ID: ${DISCORD_CHANNEL_ID:-}
+      DISCORD_WEBHOOK_URL: ${DISCORD_WEBHOOK_URL:-}
+      DISCORD_ALERT_WEBHOOK_URL: ${DISCORD_ALERT_WEBHOOK_URL:-}
+    volumes:
+      - neuralwatch-data:/data
+    ports:
+      - "${LAB_BIND_ADDR:-127.0.0.1}:${AGENT_PORT:-8100}:8000"
+
+  dashboard:
+    build: ../dashboard
+    image: neuralwatch-lab/dashboard:local
+    restart: unless-stopped
+    depends_on:
+      - agent
+    environment:
+      NEURALWATCH_API: http://agent:8000
+    ports:
+      - "${LAB_BIND_ADDR:-127.0.0.1}:${DASHBOARD_PORT:-8080}:80"
+
+volumes:
+  neuralwatch-data:
+  ollama-models:

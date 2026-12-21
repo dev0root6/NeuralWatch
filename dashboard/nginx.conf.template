@@ -1,0 +1,21 @@
+# Rendered by the nginx image's envsubst step; only ${NEURALWATCH_API} is
+# substituted (nginx's own $variables are left alone).
+server {
+    listen 80;
+    root /usr/share/nginx/html;
+
+    location /api/ {
+        proxy_pass ${NEURALWATCH_API};
+        proxy_http_version 1.1;
+        proxy_set_header Host $host;
+        # The agent rejects POSTs whose Origin isn't in DASHBOARD_ORIGINS,
+        # so pass the browser's Origin through untouched.
+        proxy_set_header Origin $http_origin;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_read_timeout 300s;
+    }
+
+    location / {
+        try_files $uri $uri/ /index.html;
+    }
+}

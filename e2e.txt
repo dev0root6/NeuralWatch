@@ -1,0 +1,6 @@
+Commands:
+scripts/e2e.sh                      # full suite
+scripts/e2e.sh --headed             # watch the browser click through the dashboard
+scripts/e2e.sh --ui                 # Playwright UI: watch mode, step through each run
+scripts/e2e.sh --no-model           # skip Ollama (fast)
+scripts/e2e.sh --live --loop 60     # read-only checks against your running stack every 60s

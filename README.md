@@ -7,6 +7,11 @@ the containment the model decides on, without waiting for a human.
 See `PLAN.md` for the original architecture. This README covers running it and,
 more importantly, arming it.
 
+
+**Product demo (3:42, with narration):** [docs/media/NeuralWatch-product-demo.mp4](docs/media/NeuralWatch-product-demo.mp4).
+It covers the concept, the architecture, a live SSH brute force from detection to
+containment, and Wazuh failover to the backup SIEM.
+
 ## The console
 
 ![Arming state and decision pipeline](media/1st.png)
@@ -47,6 +52,24 @@ brute-force patterns are visible without opening anything.
 
 Full documentation lives at `/docs.html` when the dashboard is running, or in
 [`dashboard/public/docs.html`](dashboard/public/docs.html).
+
+## Docker
+
+- **Run NeuralWatch against your Wazuh:** [deploy/README.md](deploy/README.md).
+  Agent + dashboard as containers, configured from your existing `agent/.env`:
+
+  ```bash
+  cd deploy && docker compose up -d --build     # dashboard on http://localhost:8090
+  ```
+
+- **Demo without a Wazuh:** [lab/README.md](lab/README.md). The whole stack plus
+  MiniSIEM, a simulated Wazuh-compatible SIEM with an attack launcher:
+
+  ```bash
+  cd lab && docker compose up -d --build        # console :5601 · dashboard :8080
+  ```
+
+Both work the same on Windows, macOS and Linux.
 
 ## 1. Set up the model (once, on your local serving box)
 

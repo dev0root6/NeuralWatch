@@ -1,0 +1,6 @@
+# Shell scripts and container entrypoints must keep LF endings, even when the
+# repo is cloned on Windows, or the containers fail with "bad interpreter".
+*.sh            text eol=lf
+*.Dockerfile    text eol=lf
+Dockerfile      text eol=lf
+*.template      text eol=lf

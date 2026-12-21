@@ -118,7 +118,11 @@ cmd_logs() {
   case "${1:-agent}" in
     agent)     tail -n 60 -f "$LOG_DIR/agent.log" ;;
     dashboard) tail -n 60 -f "$LOG_DIR/dashboard.log" ;;
-    ollama)    tail -n 60 -f "$LOG_DIR/ollama.log" ;;
+    ollama)
+      # A systemd-managed Ollama logs to the journal, not to $LOG_DIR.
+      if [ -f "$LOG_DIR/ollama.log" ]; then tail -n 60 -f "$LOG_DIR/ollama.log"
+      elif systemctl is-active --quiet ollama 2>/dev/null; then journalctl -u ollama -n 60 -f --no-pager
+      else err "no ollama log: not started by run.sh and no active ollama service"; fi ;;
     *) err "unknown log '$1' (agent|dashboard|ollama)" ;;
   esac
 }

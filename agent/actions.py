@@ -225,6 +225,17 @@ async def execute_action(
         data = raw_alert.get("data") if isinstance(raw_alert.get("data"), dict) else {}
         ar_alert = {**raw_alert, "data": {**data, "srcip": target}}
 
+    # On the backup SIEM there is nothing that can carry the command out.
+    # Refuse rather than "fail": for the AI path, a refusal routes the event
+    # to a human, who can approve it once Wazuh is back.
+    if wazuh_client.on_backup():
+        detail = ("Wazuh is down and NeuralWatch is on the backup SIEM, which can't run "
+                  "Active Response — containment paused until Wazuh returns")
+        db.log_action(event_id, actor, action, "refused", target=target,
+                      agent_id=agent_id, detail=detail)
+        logger.warning("Event #%s: %s", event_id, detail)
+        return ActionResult(status="refused", detail=detail, target=target)
+
     try:
         await wazuh_client.trigger_active_response(agent_id, command, [], ar_alert)
     except Exception as exc:
@@ -288,6 +299,14 @@ async def approve_event(event_id: int, actor: str = "human") -> dict:
     POSTing a garbage id came back {"executed": true}.
     """
     event = _load_pending(event_id)
+    # Keep the verdict in the queue rather than burning the approval on a
+    # command nothing can execute right now (dry run still records normally).
+    if (wazuh_client.on_backup() and not runtime.dry_run()
+            and (event.get("action") or "none") in AR_COMMAND_MAP):
+        raise ApprovalError(
+            "Wazuh is down and NeuralWatch is running on the backup SIEM, which can't "
+            "run Active Response. This stays in the queue: approve it again once Wazuh is back."
+        )
     db.update_human_decision(event_id, "approved")
 
     try:

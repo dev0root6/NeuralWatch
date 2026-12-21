@@ -44,15 +44,20 @@ _SEVERITY_RANK = {"info": 0, "low": 1, "medium": 2, "high": 3, "critical": 4}
 
 
 def _is_excluded(compact: dict) -> bool:
-    """Return True if any of the alert's rule.groups appear in EXCLUDED_RULE_GROUPS.
-    Comparison is case-insensitive.  SCA/CIS compliance checks are excluded by default.
+    """Return True if the alert matches EXCLUDED_RULE_GROUPS, EXCLUDED_RULE_IDS
+    or EXCLUDED_FIM_PATHS. Group comparison is case-insensitive; rule IDs and
+    paths match exactly. SCA/CIS compliance checks are excluded by default.
     This filter applies regardless of which module the alert came from.
     """
     excluded = settings.excluded_rule_groups_list  # already lowercased in config.py
     groups = compact.get("groups") or []
     if isinstance(groups, str):
         groups = [groups]
-    return any(g.lower() in excluded for g in groups)
+    if any(g.lower() in excluded for g in groups):
+        return True
+    if str(compact.get("rule_id")) in settings.excluded_rule_ids_list:
+        return True
+    return compact.get("fim_path") in settings.excluded_fim_paths_list
 
 
 def _render_srcip_history(src_ip: str, hist: dict) -> str:
@@ -226,8 +231,9 @@ async def process_alert(raw_alert: dict, source: str) -> int | None:
     # Applies to ALL modules — compliance noise never reaches the model.
     if _is_excluded(compact):
         logger.debug(
-            "Dropping alert '%s' -- groups %s match EXCLUDED_RULE_GROUPS",
+            "Dropping alert '%s' (rule %s, groups %s) -- matches an EXCLUDED_* filter",
             compact.get("description"),
+            compact.get("rule_id"),
             compact.get("groups"),
         )
         return None

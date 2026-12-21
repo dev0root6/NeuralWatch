@@ -33,3 +33,11 @@ dashboard/dist/
 # Editors / OS
 .DS_Store
 *.swp
+
+# Playwright e2e
+e2e/node_modules/
+e2e/test-results/
+e2e/playwright-report/
+
+# Docker deploy data folder (NEURALWATCH_DATA=./data)
+deploy/data/

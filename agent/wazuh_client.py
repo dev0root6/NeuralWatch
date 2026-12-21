@@ -27,8 +27,10 @@ with one extra field injected at the top level:
 These underscore-prefixed fields are internal signals stripped by
 pipeline.py / normalize_alert() before building the model prompt.
 """
+import asyncio
 import logging
 import time
+from dataclasses import dataclass
 from typing import Any
 
 import httpx
@@ -37,7 +39,8 @@ from config import settings
 
 logger = logging.getLogger("neuralwatch.wazuh")
 
-_token_cache: dict[str, Any] = {"token": None, "expires_at": 0}
+# backend name -> (token, expires_at)
+_token_cache: dict[str, tuple[str, float]] = {}
 
 # rule_id -> (fetched_at, rule_dict | None). None is cached too (negative
 # caching) so a rule the manager doesn't have isn't refetched every alert.
@@ -48,6 +51,157 @@ _rule_cache: dict[str, tuple[float, dict | None]] = {}
 # protecting; scheduler/main read the snapshot so a dashboard poll doesn't
 # have to hit the Wazuh API on every request.
 _agent_cache: dict[str, Any] = {"fetched_at": 0.0, "agents": []}
+
+
+# ──────────────────────────────────────────────────────────────────────────────
+# Primary / backup SIEM selection (failover)
+# ──────────────────────────────────────────────────────────────────────────────
+
+@dataclass(frozen=True)
+class Backend:
+    name: str            # "primary" | "backup"
+    indexer_url: str
+    api_url: str
+    user: str
+    password: str
+    api_user: str
+    api_pass: str
+
+
+def _primary() -> Backend:
+    return Backend("primary", settings.wazuh_indexer_url, settings.wazuh_api_url,
+                   settings.wazuh_user, settings.wazuh_pass,
+                   settings.wazuh_api_user_effective, settings.wazuh_api_pass_effective)
+
+
+def _backup() -> Backend | None:
+    if not settings.failover_enabled:
+        return None
+    return Backend("backup", settings.wazuh_backup_indexer_url.rstrip("/"),
+                   (settings.wazuh_backup_api_url or settings.wazuh_backup_indexer_url).rstrip("/"),
+                   settings.wazuh_backup_user, settings.wazuh_backup_pass,
+                   settings.wazuh_backup_api_user or settings.wazuh_backup_user,
+                   settings.wazuh_backup_api_pass or settings.wazuh_backup_pass)
+
+
+_failover: dict[str, Any] = {
+    "active": "primary",
+    "switched_at": None,         # epoch of the last switch
+    "primary_down_since": None,  # epoch the primary started failing, while it is failing
+    "primary_ok_streak": 0,
+    "backup_ok": None,           # last probe result for the backup
+    "last_probe": None,
+    "switches": 0,
+}
+
+
+def active_backend() -> Backend:
+    if _failover["active"] == "backup":
+        b = _backup()
+        if b:
+            return b
+    return _primary()
+
+
+def on_backup() -> bool:
+    """True while alerts come from the backup SIEM. Callers use it to pause
+    Active Response: the backup can't run commands on monitored hosts."""
+    return _failover["active"] == "backup" and settings.failover_enabled
+
+
+def failover_status() -> dict:
+    now = time.time()
+    down = _failover["primary_down_since"]
+    return {
+        "enabled": settings.failover_enabled,
+        "active": _failover["active"] if settings.failover_enabled else "primary",
+        "switched_at": _failover["switched_at"],
+        "primary_down_seconds": int(now - down) if down else None,
+        "backup_ok": _failover["backup_ok"],
+        "last_probe": _failover["last_probe"],
+        "switches": _failover["switches"],
+        "failover_after_seconds": settings.failover_after_seconds,
+    }
+
+
+async def _probe(b: Backend) -> bool:
+    """Is this SIEM's indexer answering with valid credentials?"""
+    try:
+        async with httpx.AsyncClient(verify=settings.wazuh_verify_ssl, timeout=5.0) as client:
+            resp = await client.get(f"{b.indexer_url}/_cluster/health", auth=(b.user, b.password))
+            return resp.status_code == 200
+    except Exception:
+        return False
+
+
+async def _switch(to: str, reason: str) -> None:
+    _failover["active"] = to
+    _failover["switched_at"] = time.time()
+    _failover["switches"] += 1
+    _token_cache.clear()
+    # The other SIEM has its own view of the fleet; force an inventory refresh
+    # instead of reasoning about hosts with the old snapshot.
+    _agent_cache["fetched_at"] = 0.0
+    log = logger.warning if to == "backup" else logger.info
+    log("SIEM FAILOVER: now using the %s SIEM (%s)", to.upper(), reason)
+    try:
+        # Reload now: until this lands, the own-host rail fails closed and
+        # refuses every block (correct, but it shouldn't last a sweep cycle).
+        await fetch_wazuh_agents()
+    except Exception as exc:
+        logger.warning("Inventory refresh after failover failed: %s", exc)
+    try:
+        import discord_notifier
+        await discord_notifier.notify_failover(to=to, reason=reason)
+    except Exception as exc:  # notification is best-effort
+        logger.warning("Failover notification failed: %s", exc)
+
+
+async def failover_tick() -> None:
+    """One health check of primary (and backup) and the switching decision."""
+    primary_ok = await _probe(_primary())
+    backup = _backup()
+    backup_ok = await _probe(backup) if backup else False
+    now = time.time()
+    _failover["last_probe"] = now
+    _failover["backup_ok"] = backup_ok
+
+    if primary_ok:
+        _failover["primary_down_since"] = None
+        _failover["primary_ok_streak"] += 1
+    else:
+        _failover["primary_ok_streak"] = 0
+        if _failover["primary_down_since"] is None:
+            _failover["primary_down_since"] = now
+            logger.warning("Primary Wazuh not answering — failover in %ss if it stays down",
+                           settings.failover_after_seconds)
+
+    if _failover["active"] == "primary":
+        down = _failover["primary_down_since"]
+        if down and now - down >= settings.failover_after_seconds:
+            if backup_ok:
+                await _switch("backup", f"primary Wazuh unreachable for {int(now - down)}s")
+            else:
+                logger.error("Primary Wazuh down %ds and the backup SIEM is not answering either",
+                             int(now - down))
+    elif _failover["primary_ok_streak"] >= settings.failback_successes:
+        await _switch("primary", f"primary Wazuh healthy for {_failover['primary_ok_streak']} probes")
+
+
+async def failover_loop() -> None:
+    logger.info("SIEM failover armed: backup %s, switch after %ds, probe every %ds",
+                settings.wazuh_backup_indexer_url, settings.failover_after_seconds,
+                settings.failover_probe_seconds)
+    while True:
+        try:
+            await failover_tick()
+        except Exception as exc:
+            logger.error("Failover check failed: %s", exc)
+        await asyncio.sleep(settings.failover_probe_seconds)
+
+
+class BackupActiveError(RuntimeError):
+    """Raised instead of calling Active Response while on the backup SIEM."""
 
 
 def _gt(field: str, since_epoch: float) -> dict:
@@ -82,29 +236,40 @@ def agent_snapshot() -> list[dict]:
     return list(_agent_cache["agents"])
 
 
-async def _authenticate() -> str:
-    """Get (and cache) a JWT from the Wazuh API. Token is reused until it's
-    close to expiry rather than re-authenticating on every call."""
-    if _token_cache["token"] and time.time() < _token_cache["expires_at"]:
-        return _token_cache["token"]
+async def _authenticate(backend: Backend | None = None) -> str:
+    """Get (and cache) a JWT from the Wazuh API of the given (default: active)
+    SIEM. Token is reused until it's close to expiry rather than
+    re-authenticating on every call."""
+    b = backend or active_backend()
+    cached = _token_cache.get(b.name)
+    if cached and time.time() < cached[1]:
+        return cached[0]
 
     async with httpx.AsyncClient(verify=settings.wazuh_verify_ssl, timeout=15.0) as client:
         resp = await client.post(
-            f"{settings.wazuh_api_url}/security/user/authenticate",
-            auth=(settings.wazuh_api_user_effective, settings.wazuh_api_pass_effective),
+            f"{b.api_url}/security/user/authenticate",
+            auth=(b.api_user, b.api_pass),
         )
         resp.raise_for_status()
         token = resp.json()["data"]["token"]
 
-    _token_cache["token"] = token
-    _token_cache["expires_at"] = time.time() + 15 * 60  # Wazuh tokens ~15min, refresh before then
+    # Wazuh tokens last ~15min; refresh before then
+    _token_cache[b.name] = (token, time.time() + 15 * 60)
     return token
 
 
 async def check_wazuh_connectivity() -> bool:
-    """Check connectivity to Wazuh over Tailscale.
+    """Check connectivity to the PRIMARY Wazuh (failover state is separate,
+    see failover_status()).
     Tries Indexer cluster health first, then Manager API status if needed.
     Returns True if Wazuh is reachable, False otherwise."""
+    # With failover armed, failover_loop() probes the primary every few
+    # seconds anyway; reuse that instead of a fresh round trip (which hangs
+    # for the full timeout while Wazuh is down) on every dashboard poll.
+    last = _failover["last_probe"]
+    if settings.failover_enabled and last and time.time() - last < settings.failover_probe_seconds * 2:
+        return _failover["primary_down_since"] is None
+
     try:
         async with httpx.AsyncClient(verify=settings.wazuh_verify_ssl, timeout=5.0) as client:
             resp = await client.get(
@@ -117,7 +282,7 @@ async def check_wazuh_connectivity() -> bool:
         pass
 
     try:
-        token = await _authenticate()
+        token = await _authenticate(_primary())
         async with httpx.AsyncClient(verify=settings.wazuh_verify_ssl, timeout=5.0) as client:
             resp = await client.get(
                 f"{settings.wazuh_api_url}/agents?limit=1",
@@ -137,13 +302,14 @@ async def fetch_wazuh_agents() -> list[dict]:
     falls back to Wazuh Indexer wazuh-monitoring-* index.
     Returns normalized list of agent dicts."""
     agents: list[dict] = []
+    b = active_backend()
 
     # 1. Try Wazuh Manager API GET /agents
     try:
-        token = await _authenticate()
+        token = await _authenticate(b)
         async with httpx.AsyncClient(verify=settings.wazuh_verify_ssl, timeout=15.0) as client:
             resp = await client.get(
-                f"{settings.wazuh_api_url}/agents",
+                f"{b.api_url}/agents",
                 headers={"Authorization": f"Bearer {token}"},
                 params={"limit": 500},
             )
@@ -184,9 +350,9 @@ async def fetch_wazuh_agents() -> list[dict]:
                 "sort": [{"timestamp": "desc"}],
             }
             resp = await client.post(
-                f"{settings.wazuh_indexer_url}/wazuh-monitoring-*/_search",
+                f"{b.indexer_url}/wazuh-monitoring-*/_search",
                 json=query,
-                auth=(settings.wazuh_user, settings.wazuh_pass),
+                auth=(b.user, b.password),
             )
             resp.raise_for_status()
             hits = resp.json().get("hits", {}).get("hits", [])
@@ -256,10 +422,11 @@ async def fetch_rule_definition(rule_id: str) -> dict | None:
 
     rule_def = None
     try:
-        token = await _authenticate()
+        b = active_backend()
+        token = await _authenticate(b)
         async with httpx.AsyncClient(verify=settings.wazuh_verify_ssl, timeout=10.0) as client:
             resp = await client.get(
-                f"{settings.wazuh_api_url}/rules",
+                f"{b.api_url}/rules",
                 headers={"Authorization": f"Bearer {token}"},
                 params={"rule_ids": rule_id},
             )
@@ -334,11 +501,12 @@ def _inject_meta(hits: list[dict], module: str) -> list[dict]:
 
 async def _search(index: str, query: dict) -> list[dict]:
     """Low-level search — returns raw hits list (including _id)."""
+    b = active_backend()
     async with httpx.AsyncClient(verify=settings.wazuh_verify_ssl, timeout=30.0) as client:
         resp = await client.post(
-            f"{settings.wazuh_indexer_url}/{index}/_search",
+            f"{b.indexer_url}/{index}/_search",
             json=query,
-            auth=(settings.wazuh_user, settings.wazuh_pass),
+            auth=(b.user, b.password),
         )
         resp.raise_for_status()
         return resp.json().get("hits", {}).get("hits", [])
@@ -581,6 +749,7 @@ def normalize_alert(alert: dict, source_module: str = "generic") -> dict:
         "dst_port": (alert.get("data") or {}).get("dstport"),
         "description": (rule.get("description") or "") + mitre_suffix,
         "groups": rule.get("groups"),
+        "fim_path": (alert.get("syscheck") or {}).get("path"),
         "full_log": (alert.get("full_log") or "")[:400],
     }
 
@@ -599,10 +768,15 @@ async def trigger_active_response(
     this stub had it in the body, which would have silently done nothing.
     `alert` is passed through to the AR script mostly as-is; for
     firewall-drop it needs `data.srcip` present to know what to block."""
-    token = await _authenticate()
+    if on_backup():
+        # actions.py checks first; this is the backstop so nothing sends a
+        # containment command to a SIEM that can't carry it out.
+        raise BackupActiveError("on the backup SIEM: Active Response is paused until Wazuh is back")
+    b = _primary()
+    token = await _authenticate(b)
     async with httpx.AsyncClient(verify=settings.wazuh_verify_ssl, timeout=15.0) as client:
         resp = await client.put(
-            f"{settings.wazuh_api_url}/active-response",
+            f"{b.api_url}/active-response",
             headers={"Authorization": f"Bearer {token}"},
             params={"agents_list": agent_id},
             json={"command": command, "arguments": arguments or [], "alert": alert or {}},

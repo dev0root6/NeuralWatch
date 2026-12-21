@@ -6,7 +6,9 @@ export default defineConfig({
   server: {
     port: 5173,
     proxy: {
-      "/api": "http://localhost:8000",
+      // NW_API_TARGET lets scripts/e2e.sh point a second dashboard at an
+      // isolated test agent without touching the real one on :8000.
+      "/api": process.env.NW_API_TARGET ?? "http://localhost:8000",
     },
   },
 });

@@ -43,6 +43,29 @@ class Settings(BaseSettings):
     wazuh_api_pass: str = ""
     wazuh_verify_ssl: bool = False
 
+    # ── Backup SIEM (failover) ───────────────────────────────────────────
+    # A second Wazuh-compatible SIEM (e.g. MiniSIEM in backup mode, fed by
+    # syslog) that NeuralWatch switches to when the primary stops answering,
+    # and switches back from when it recovers. Empty URL = failover disabled.
+    # While on the backup, Active Response is paused: the backup can't run
+    # commands on your hosts, so block verdicts wait for a human instead.
+    wazuh_backup_indexer_url: str = ""
+    wazuh_backup_api_url: str = ""
+    wazuh_backup_user: str = ""
+    wazuh_backup_pass: str = ""
+    wazuh_backup_api_user: str = ""
+    wazuh_backup_api_pass: str = ""
+    # Primary must fail continuously this long before switching over, so a
+    # Wazuh restart or one dropped probe doesn't flap the feed.
+    failover_after_seconds: int = 90
+    # Probe cadence, and how many consecutive good probes bring us back.
+    failover_probe_seconds: int = 15
+    failback_successes: int = 3
+
+    @property
+    def failover_enabled(self) -> bool:
+        return bool(self.wazuh_backup_indexer_url.strip())
+
     @property
     def wazuh_api_user_effective(self) -> str:
         return self.wazuh_api_user or self.wazuh_user
@@ -80,6 +103,8 @@ class Settings(BaseSettings):
     min_action_confidence: float = 0.6            # hard floor: below this, never auto-execute, regardless of mode
     destructive_actions: str = "block_ip,isolate_host"
     excluded_rule_groups: str = "sca"             # comma-separated rule groups to drop before triage
+    excluded_rule_ids: str = ""                   # comma-separated rule IDs to drop before triage, e.g. "533"
+    excluded_fim_paths: str = ""                  # comma-separated exact syscheck paths to drop (FIM noise like /etc/resolv.conf)
 
     # ── Autonomous response ───────────────────────────────────────────────
     # Master switch: when False, destructive actions ALWAYS wait for a human,
@@ -173,6 +198,14 @@ class Settings(BaseSettings):
     @property
     def excluded_rule_groups_list(self) -> list[str]:
         return [g.strip().lower() for g in self.excluded_rule_groups.split(",") if g.strip()]
+
+    @property
+    def excluded_rule_ids_list(self) -> list[str]:
+        return [r.strip() for r in self.excluded_rule_ids.split(",") if r.strip()]
+
+    @property
+    def excluded_fim_paths_list(self) -> list[str]:
+        return [f.strip() for f in self.excluded_fim_paths.split(",") if f.strip()]
 
     @property
     def autonomous_allowed_actions_list(self) -> list[str]:

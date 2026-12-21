@@ -56,6 +56,10 @@ async def lifespan(app: FastAPI):
     else:
         raise ValueError(f"Unknown NEURALWATCH_FETCH_MODE: {settings.neuralwatch_fetch_mode}")
 
+    if settings.failover_enabled:
+        import wazuh_client
+        _background.append(asyncio.create_task(wazuh_client.failover_loop()))
+
     # Scheduler always runs alongside fetch mode — independent multi-module sweep
     from scheduler import agent_loop, scan_loop
     _background.append(asyncio.create_task(scan_loop()))
@@ -124,6 +128,7 @@ async def get_stats():
     s.update(runtime.snapshot())
     s["fetch_mode"] = settings.neuralwatch_fetch_mode
     s["wazuh_connected"] = await wazuh_client.check_wazuh_connectivity()
+    s["siem"] = wazuh_client.failover_status()
     s["min_action_confidence"] = settings.min_action_confidence
     return s
 
@@ -314,5 +319,6 @@ async def health():
     return {
         "status": "ok",
         "wazuh_connected": await wazuh_client.check_wazuh_connectivity(),
+        "siem": wazuh_client.failover_status(),
         "control": runtime.snapshot(),
     }
