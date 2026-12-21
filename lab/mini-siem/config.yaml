@@ -1,0 +1,61 @@
+# Mini SIEM configuration.
+#
+# Mounted into the container at /config/config.yaml, so edit and
+# `docker compose restart mini-siem` to apply. Every scalar under `siem:` and
+# `simulation:` can also be overridden with an environment variable (see
+# lab/.env.example), which wins over this file.
+
+siem:
+  name: MiniSIEM
+  # Credentials NeuralWatch must present. The Indexer uses basic auth, the
+  # Manager API exchanges basic auth for a bearer token, as real Wazuh does.
+  indexer_user: admin
+  indexer_pass: admin
+  api_user: wazuh-wui
+  api_pass: wazuh-wui
+  # Alerts kept in memory (oldest dropped first). Restarting clears them.
+  max_alerts: 5000
+  # How long a firewall-drop block lasts before the attacker is let back in.
+  block_timeout_seconds: 600
+  # Where the console links to for the NeuralWatch dashboard.
+  neuralwatch_dashboard_url: http://localhost:8080
+
+simulation:
+  # Launch attack scenarios on their own. Turn off for a scripted demo and
+  # use the console buttons (or POST /sim/scenario/<name>) instead.
+  auto: true
+  # Mean seconds between automatic scenarios (randomised +/- 50%).
+  interval_seconds: 45
+  # Benign background events per minute (logins, sudo, service restarts).
+  noise_per_minute: 3
+  # A blocked attacker keeps retrying this many rounds, so you can watch the
+  # firewall drop its traffic once NeuralWatch contains it.
+  persistence_rounds: 6
+  # Relative odds of each scenario in auto mode. 0 disables one.
+  weights:
+    ssh_bruteforce: 4
+    web_attack: 3
+    port_scan: 2
+    fim_change: 2
+    privilege_escalation: 2
+    malware: 1
+    vulnerability: 1
+
+# Monitored hosts. Agent 000 is the manager itself, as in real Wazuh.
+agents:
+  - {id: "000", name: minisiem-manager, ip: 127.0.0.1,  os: Ubuntu, os_version: "22.04", role: manager}
+  - {id: "001", name: web-01,           ip: 10.10.0.11, os: Ubuntu, os_version: "22.04", role: web}
+  - {id: "002", name: web-02,           ip: 10.10.0.12, os: Debian, os_version: "12",    role: web}
+  - {id: "003", name: db-01,            ip: 10.10.0.21, os: Ubuntu, os_version: "22.04", role: db}
+  - {id: "004", name: jump-01,          ip: 10.10.0.31, os: Rocky Linux, os_version: "9", role: ssh}
+  - {id: "005", name: ws-finance-07,    ip: 10.10.1.57, os: Microsoft Windows 11 Pro, os_version: "10.0.22631", role: workstation}
+
+# Source addresses used for attacks. Defaults are IANA documentation ranges
+# (TEST-NET-1/2/3), which never belong to a real host.
+attackers:
+  - 203.0.113.45
+  - 203.0.113.77
+  - 198.51.100.23
+  - 198.51.100.140
+  - 192.0.2.66
+  - 192.0.2.201

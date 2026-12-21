@@ -68,7 +68,16 @@ cd agent && source venv/bin/activate && python3 discord_bot.py
 
 ## Test
 
-No test suite in this repo (`find . -iname "test_*"` / `*.test.ts*` — nothing, outside `node_modules`/`venv`). `smoke` and `deny-cycle` are the closest thing to one.
+Playwright e2e suite in `e2e/`, run via `scripts/e2e.sh`. Default mode boots an isolated agent (:8110, temp seeded DB, Wazuh/Discord blanked, dry run forced) plus dashboard (:5180) and tears both down on exit, so it never touches the real DB or stack.
+
+```bash
+scripts/e2e.sh                    # full suite (~35s with --no-model, ~1.5min with real Ollama)
+scripts/e2e.sh --no-model         # skip Ollama, realtime test expects "triage failed"
+scripts/e2e.sh --headed | --ui    # watch it / Playwright UI mode
+scripts/e2e.sh --live [--loop 60] # read-only @readonly checks against the running :8000/:5173
+```
+
+`smoke` and `deny-cycle` above still work against the real stack.
 
 ## Gotchas
 

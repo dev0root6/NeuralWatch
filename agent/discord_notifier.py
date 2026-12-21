@@ -158,6 +158,28 @@ async def notify_pending_approval(*, verdict, event_id: int) -> None:
     await _post(url, embed, f"pending approval for event #{event_id}")
 
 
+async def notify_failover(*, to: str, reason: str) -> None:
+    """Tell the team NeuralWatch changed SIEMs. Going to the backup matters:
+    detection continues, but containment is paused until Wazuh returns."""
+    url = settings.discord_alert_webhook_url or settings.discord_webhook_url
+    if not url:
+        return
+    backup = to == "backup"
+    embed = {
+        "title": "🛟 NeuralWatch — switched to the BACKUP SIEM" if backup
+                 else "✅ NeuralWatch — back on primary Wazuh",
+        "description": (
+            f"{reason}.\nDetection continues from syslog. Active Response is paused: "
+            "block verdicts wait for a human until Wazuh is back." if backup
+            else f"{reason}. Active Response is available again."
+        ),
+        "color": 0xE0A33C if backup else 0x3DDC97,
+        "timestamp": datetime.now(tz=timezone.utc).isoformat(),
+        "footer": {"text": "NeuralWatch · SIEM failover"},
+    }
+    await _post(url, embed, f"failover to {to}")
+
+
 async def _post(url: str, embed: dict, what: str) -> None:
     """POST one embed. Never raises — a dead webhook must not break triage."""
     try:

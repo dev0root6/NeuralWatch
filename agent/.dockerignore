@@ -1,0 +1,16 @@
+# Never bake secrets or live data into the image.
+.env
+.cred
+*.pem
+*.key
+.env.*
+!.env.example
+*.db
+*.db-*
+*.db.bak-*
+.poller_checkpoint*
+.scheduler_checkpoint*
+venv/
+__pycache__/
+*.pyc
+Dockerfile

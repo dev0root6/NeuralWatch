@@ -1,0 +1,18 @@
+# Backup SIEM (MiniSIEM in backup mode) configuration.
+# Restart after editing:  docker compose restart backup-siem
+
+siem:
+  name: BackupSIEM
+  max_alerts: 20000
+  # A host is marked disconnected after this long without a log line.
+  host_timeout_seconds: 3600
+
+# Your monitored hosts. Mirror the Wazuh agent ids and IPs so the backup's
+# inventory lines up with Wazuh's (NeuralWatch's history and its "never block
+# your own hosts" rail both key on them). `name` must match the hostname your
+# hosts put in their syslog lines. Unlisted hosts are added automatically
+# with ids from 900 up.
+agents:
+  - {id: "000", name: backupsiem, ip: 127.0.0.1, os: Linux, role: manager}
+  # - {id: "001", name: web-01, ip: 192.168.1.20, os: Ubuntu, os_version: "22.04"}
+  # - {id: "002", name: db-01,  ip: 192.168.1.21, os: Debian, os_version: "12"}

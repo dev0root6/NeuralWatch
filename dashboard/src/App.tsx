@@ -83,6 +83,13 @@ interface Stats extends Control {
   min_action_confidence: number;
   fetch_mode: string;
   wazuh_connected?: boolean;
+  siem?: {
+    enabled: boolean;
+    active: "primary" | "backup";
+    primary_down_seconds: number | null;
+    backup_ok: boolean | null;
+    failover_after_seconds: number;
+  };
 }
 
 interface WazuhAgent {
@@ -602,6 +609,7 @@ export default function App() {
     return score(b) - score(a);
   });
 
+  const onBackup = stats?.siem?.active === "backup";
   const ledgerRows = actionLog.filter((a) => a.status !== "noop");
   const threshold = stats?.min_action_confidence ?? 0.6;
 
@@ -617,6 +625,14 @@ export default function App() {
           <span className={`pill ${stats?.wazuh_connected ? "ok" : "bad"}`}>
             Wazuh {stats?.wazuh_connected ? "linked" : "unreachable"}
           </span>
+          {stats?.siem?.enabled && (
+            <span
+              className={`pill ${onBackup ? "bad" : stats.siem.backup_ok ? "ok" : ""}`}
+              title="Backup SIEM used when Wazuh is down"
+            >
+              {onBackup ? "on backup SIEM" : `backup ${stats.siem.backup_ok ? "standing by" : "unreachable"}`}
+            </span>
+          )}
           <span className="pill">fetch {stats?.fetch_mode ?? "—"}</span>
           <span className="pill">model neuralwatch-triage</span>
           <a className="pill link" href="/docs.html" target="_blank" rel="noreferrer">
@@ -634,12 +650,26 @@ export default function App() {
         </div>
       )}
 
-      {stats && stats.wazuh_connected === false && (
+      {stats && onBackup && (
         <div className="banner">
           <span>⚠</span>
           <div>
-            <strong>Wazuh unreachable</strong> — cannot connect to the Manager or Indexer. Alert
-            ingestion is suspended; nothing below is updating.
+            <strong>Running on the backup SIEM</strong> — Wazuh has been unreachable for{" "}
+            {stats.siem?.primary_down_seconds ?? "?"}s. Detection continues from syslog, but
+            containment is paused: block verdicts wait here until Wazuh is back, then approve them
+            again.
+          </div>
+        </div>
+      )}
+
+      {stats && !onBackup && stats.wazuh_connected === false && (
+        <div className="banner">
+          <span>⚠</span>
+          <div>
+            <strong>Wazuh unreachable</strong> — cannot connect to the Manager or Indexer.{" "}
+            {stats.siem?.enabled && stats.siem.backup_ok
+              ? `Switching to the backup SIEM after ${stats.siem.failover_after_seconds}s of downtime.`
+              : "Alert ingestion is suspended; nothing below is updating."}
           </div>
         </div>
       )}

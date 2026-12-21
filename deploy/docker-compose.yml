@@ -1,0 +1,152 @@
+# NeuralWatch as a Docker app, against your real Wazuh.
+#
+#   cd deploy
+#   cp .env.example .env              # Docker-side settings (ports, model URL, data)
+#   docker compose up -d --build
+#   -> dashboard on http://localhost:8090
+#
+# NeuralWatch's own settings (Wazuh URLs and credentials, autonomy, Discord,
+# rails) are read from agent/.env, the same file a native install uses. Start
+# from agent/.env.example if you don't have one. Values set under
+# `environment:` below win over that file; they are the ones that must differ
+# inside a container (paths, the model URL, the dashboard origin).
+#
+# Update to the latest code:  git pull && docker compose up -d --build
+
+name: neuralwatch
+
+services:
+  agent:
+    build:
+      context: ../agent
+      args:
+        NEURALWATCH_VERSION: ${NEURALWATCH_VERSION:-latest}
+    image: neuralwatch/agent:${NEURALWATCH_VERSION:-latest}
+    restart: unless-stopped
+    env_file:
+      - path: ${NEURALWATCH_ENV_FILE:-../agent/.env}
+        required: true
+    environment:
+      DB_PATH: /data/neuralwatch.db
+      AGENT_API_HOST: 0.0.0.0
+      AGENT_API_PORT: "8000"
+      # "localhost" inside a container is the container itself, so the model
+      # URL in agent/.env (usually localhost:11434) is replaced here.
+      OLLAMA_URL: ${OLLAMA_URL:-http://host.docker.internal:11434}
+      # The dashboard is served by the container below on DASHBOARD_PORT; the
+      # agent refuses POSTs (approve, deny, autonomy) from any other origin.
+      DASHBOARD_ORIGINS: http://localhost:${DASHBOARD_PORT:-8090},http://127.0.0.1:${DASHBOARD_PORT:-8090}${EXTRA_DASHBOARD_ORIGINS:+,}${EXTRA_DASHBOARD_ORIGINS:-}
+      # ── backup SIEM: used automatically while Wazuh is down ────────────
+      # Set WAZUH_BACKUP_INDEXER_URL= (empty) in deploy/.env to turn
+      # failover off. Timings: FAILOVER_* in agent/.env.
+      WAZUH_BACKUP_INDEXER_URL: ${WAZUH_BACKUP_INDEXER_URL-http://backup-siem:9200}
+      WAZUH_BACKUP_API_URL: ${WAZUH_BACKUP_API_URL-http://backup-siem:55000}
+      WAZUH_BACKUP_USER: ${BACKUP_SIEM_USER:-neuralwatch}
+      WAZUH_BACKUP_PASS: ${BACKUP_SIEM_PASS:-change-me-backup}
+      WAZUH_BACKUP_API_USER: ${BACKUP_SIEM_USER:-neuralwatch}
+      WAZUH_BACKUP_API_PASS: ${BACKUP_SIEM_PASS:-change-me-backup}
+      PUID: ${PUID:-10001}
+      PGID: ${PGID:-10001}
+      TZ: ${TZ:-UTC}
+    extra_hosts:
+      # Reach an Ollama running on the host (built in on Docker Desktop,
+      # needed on Linux). On Linux, Ollama must listen on 0.0.0.0.
+      - "host.docker.internal:host-gateway"
+    volumes:
+      # A named volume by default. Set NEURALWATCH_DATA=./data in .env to
+      # keep the database in a plain folder you can back up or copy.
+      - ${NEURALWATCH_DATA:-neuralwatch-data}:/data
+    ports:
+      # Only needed for push mode (Wazuh POSTing to /webhook) or direct API
+      # use; the dashboard reaches the agent over the internal network.
+      - "${BIND_ADDR:-127.0.0.1}:${AGENT_PORT:-8000}:8000"
+    logging: &logging
+      driver: json-file
+      options: { max-size: "10m", max-file: "5" }
+
+  # Backup SIEM: MiniSIEM in backup mode. Your hosts forward syslog to it
+  # (alongside Wazuh); it keeps Wazuh-style alerts ready so NeuralWatch can
+  # fail over when Wazuh stops answering. No simulator runs in this mode.
+  backup-siem:
+    build: ../lab/mini-siem
+    image: neuralwatch/minisiem:${NEURALWATCH_VERSION:-latest}
+    restart: unless-stopped
+    environment:
+      SIEM_MODE: backup
+      SIEM_NAME: BackupSIEM
+      SIEM_INDEXER_USER: ${BACKUP_SIEM_USER:-neuralwatch}
+      SIEM_INDEXER_PASS: ${BACKUP_SIEM_PASS:-change-me-backup}
+      SIEM_API_USER: ${BACKUP_SIEM_USER:-neuralwatch}
+      SIEM_API_PASS: ${BACKUP_SIEM_PASS:-change-me-backup}
+      SIEM_NEURALWATCH_DASHBOARD_URL: http://localhost:${DASHBOARD_PORT:-8090}
+      TZ: ${TZ:-UTC}
+    volumes:
+      # Your hosts' names/ids/IPs, so the backup's inventory matches Wazuh's.
+      - ./backup-siem.yaml:/config/config.yaml:ro
+    ports:
+      # Syslog intake. Must be reachable from the hosts you monitor; set
+      # SYSLOG_BIND_ADDR to a LAN/Tailscale IP to keep it off other networks.
+      - "${SYSLOG_BIND_ADDR:-0.0.0.0}:${SYSLOG_PORT:-5514}:5514/udp"
+      - "${SYSLOG_BIND_ADDR:-0.0.0.0}:${SYSLOG_PORT:-5514}:5514/tcp"
+      # Console (read-only in backup mode). Indexer/API stay internal.
+      - "${BIND_ADDR:-127.0.0.1}:${BACKUP_SIEM_UI_PORT:-5602}:5601"
+    logging: *logging
+
+  dashboard:
+    build:
+      context: ../dashboard
+    image: neuralwatch/dashboard:${NEURALWATCH_VERSION:-latest}
+    restart: unless-stopped
+    depends_on:
+      agent:
+        condition: service_healthy
+    environment:
+      NEURALWATCH_API: http://agent:8000
+    ports:
+      - "${BIND_ADDR:-127.0.0.1}:${DASHBOARD_PORT:-8090}:80"
+    logging: *logging
+
+  # ── Optional: run the model in Docker too ───────────────────────────────
+  # COMPOSE_PROFILES=ollama and OLLAMA_URL=http://ollama:11434 in .env, then
+  # build the fine-tuned model once with:  docker compose run --rm model-setup
+  ollama:
+    image: ${OLLAMA_IMAGE:-ollama/ollama:latest}
+    profiles: ["ollama", "model-setup"]
+    restart: unless-stopped
+    volumes:
+      - ollama-models:/root/.ollama
+    # Uncomment to give Ollama an NVIDIA GPU (needs the NVIDIA Container Toolkit,
+    # or Docker Desktop's WSL 2 GPU support on Windows):
+    # deploy:
+    #   resources:
+    #     reservations:
+    #       devices: [{ driver: nvidia, count: all, capabilities: [gpu] }]
+    healthcheck:
+      test: ["CMD", "ollama", "list"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+    logging: *logging
+
+  model-setup:
+    build:
+      context: ../scripts
+      dockerfile: model-setup.Dockerfile
+    image: neuralwatch/model-setup:local
+    profiles: ["model-setup"]
+    depends_on:
+      ollama:
+        condition: service_healthy
+    environment:
+      OLLAMA_HOST: ollama:11434
+      MODEL_NAME: ${OLLAMA_MODEL_NAME:-neuralwatch-triage}
+      HF_REPO: ${HF_REPO:-dev0root6/neuralwatch-triage-3b}
+      QUANT: ${QUANT:-Q4_K_M}
+    volumes:
+      - model-build:/work
+    restart: "no"
+
+volumes:
+  neuralwatch-data:
+  ollama-models:
+  model-build:

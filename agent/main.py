@@ -12,9 +12,9 @@ import logging
 from contextlib import asynccontextmanager
 from datetime import datetime, timezone
 
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import Response
+from fastapi.responses import JSONResponse, Response
 from pydantic import BaseModel
 
 import actions
@@ -56,6 +56,10 @@ async def lifespan(app: FastAPI):
     else:
         raise ValueError(f"Unknown NEURALWATCH_FETCH_MODE: {settings.neuralwatch_fetch_mode}")
 
+    if settings.failover_enabled:
+        import wazuh_client
+        _background.append(asyncio.create_task(wazuh_client.failover_loop()))
+
     # Scheduler always runs alongside fetch mode — independent multi-module sweep
     from scheduler import agent_loop, scan_loop
     _background.append(asyncio.create_task(scan_loop()))
@@ -91,6 +95,20 @@ app.add_middleware(
 )
 
 
+@app.middleware("http")
+async def reject_cross_origin_posts(request: Request, call_next):
+    """CORS only stops a foreign page READING responses — a bodyless POST like
+    /api/approve/42 is a "simple request" the browser sends anyway. Browsers
+    always attach Origin to a POST, so refuse any that isn't the dashboard.
+    No Origin (curl, the Wazuh integration) passes through."""
+    origin = request.headers.get("origin")
+    if (request.method == "POST" and origin is not None
+            and origin not in settings.dashboard_origins_list):
+        logger.warning("Rejected cross-origin POST %s from Origin %s", request.url.path, origin)
+        return JSONResponse(status_code=403, content={"detail": f"origin {origin} not allowed"})
+    return await call_next(request)
+
+
 # --- Dashboard API ---
 
 @app.get("/api/alerts")
@@ -110,6 +128,7 @@ async def get_stats():
     s.update(runtime.snapshot())
     s["fetch_mode"] = settings.neuralwatch_fetch_mode
     s["wazuh_connected"] = await wazuh_client.check_wazuh_connectivity()
+    s["siem"] = wazuh_client.failover_status()
     s["min_action_confidence"] = settings.min_action_confidence
     return s
 
@@ -300,5 +319,6 @@ async def health():
     return {
         "status": "ok",
         "wazuh_connected": await wazuh_client.check_wazuh_connectivity(),
+        "siem": wazuh_client.failover_status(),
         "control": runtime.snapshot(),
     }

@@ -1,0 +1,14 @@
+{
+  "name": "neuralwatch-e2e",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "test": "../scripts/e2e.sh",
+    "test:live": "../scripts/e2e.sh --live",
+    "test:ui": "../scripts/e2e.sh --ui"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.65.1"
+  }
+}
